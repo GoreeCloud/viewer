@@ -42,3 +42,10 @@
 - Bounded 240 px thumbnails via existing isolated renderers and GVP6 dimension-profile validation.
 - Linux composed UI and thumbnail tests passed; Android 11 JVM tests and physical full-page/thumbnail regression passed; in-place debug upgrade.
 - No official release or full interactive/visual acceptance.
+
+## 0.1.0-alpha.7 — development candidate (2026-12-06)
+
+- Adaptive whole-page and width fitting, centered aspect-preserving zoom, bounded display geometry.
+- Reduced-chrome focus reading on Linux and Android with explicit exit. Linux keyboard shortcuts.
+- Linux composed geometry/focus tests, Android 14 JVM tests and physical fit geometry/renderer regressions passed.
+- No official release or interactive Android visual acceptance.

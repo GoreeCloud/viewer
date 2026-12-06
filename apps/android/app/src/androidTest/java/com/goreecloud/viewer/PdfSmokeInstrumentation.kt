@@ -61,6 +61,10 @@ class PdfSmokeInstrumentation : Instrumentation() {
             check(first.boundaryFlags == PdfProtocol.REQUIRED_FLAGS)
             check(first.workerUid != android.os.Process.myUid() && first.workerPid != android.os.Process.myPid())
             check(first.bitmap.width <= 1600 && first.bitmap.height <= 1600)
+            val fit = ReadingLayout.page(720f, 500f, first.bitmap.width, first.bitmap.height, false, 1f)
+            val wide = ReadingLayout.page(720f, 500f, first.bitmap.width, first.bitmap.height, true, 1f)
+            check(fit.width <= 720.01f && fit.height <= 500.01f)
+            check(kotlin.math.abs(wide.width - 720f) < .01f && wide.height > 500f)
             val red = first.bitmap.getPixel(first.bitmap.width / 2, first.bitmap.height / 2)
             check(android.graphics.Color.red(red) > 240 && android.graphics.Color.blue(red) < 15)
             first.bitmap.recycle()
@@ -91,7 +95,7 @@ class PdfSmokeInstrumentation : Instrumentation() {
             }
             check(bytes.contentEquals(before))
             check(targetContext.cacheDir.listFiles()?.none { it.name.startsWith("viewer-pdf-") } == true)
-            result.putString("stream", "PASS: pipe EOF/truncation/trailing data/dimensions/deadline/interruption/recovery; isolated UID/PID, read-only descriptor, private-directory denial, six full page renders and two 240px isolated thumbnails, corrupt PDF recovery, unchanged bytes and cleanup.\n")
+            result.putString("stream", "PASS: pipe EOF/truncation/trailing data/dimensions/deadline/interruption/recovery; isolated UID/PID, read-only descriptor, private-directory denial, six full page renders, fit geometry and two 240px isolated thumbnails, corrupt PDF recovery, unchanged bytes and cleanup.\n")
             finish(Activity.RESULT_OK, result)
         } catch (e: Throwable) {
             result.putString("stream", "FAIL: " + e.javaClass.simpleName + ": " + (e.message ?: "") + "\n")

@@ -36,3 +36,6 @@ See [Alpha.5 renderer resilience and qualification](ALPHA5-RENDERER-RESILIENCE.m
 
 ## Alpha.6 follow-up
 See [Alpha.6 page navigation qualification](ALPHA6-PAGE-NAVIGATION.md) for current local and physical evidence.
+
+## Alpha.7 follow-up
+See [Alpha.7 reading modes](ALPHA7-READING-MODES.md) for current qualification.

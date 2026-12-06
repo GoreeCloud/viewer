@@ -14,3 +14,6 @@ Development candidate 0.1.0-alpha.6, 2026-12-06. Not Stable or Anchor.
 
 ## Remaining gates
 Trusted synthetic documents only. Physical test qualifies actual thumbnails and rendering contracts, not interactive Android dialog/page selection, touch, accessibility or visual acceptance. Linux offscreen composed test is not a full professional visual audit. Product-specific approved identity, large document performance, thumbnail lifecycle stress, continuous scroll, higher resolution tiled zoom, native CI, actual worker death and hang qualification, shared Rust JNI, MIPS, SBOM/distribution and production signatures remain open. Existing optional Qt TaskTree and AGP SDK compatibility warnings remain. No official release or Linux deployment.
+
+## Alpha.7 follow-up
+See [Alpha.7 reading modes](ALPHA7-READING-MODES.md) for current fit and focus behavior.

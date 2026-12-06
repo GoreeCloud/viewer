@@ -10,6 +10,22 @@ ApplicationWindow {
     property bool pdfMode: false
     property real zoom: 1.0
     property bool pagesOpen: false
+    property bool focusMode: false
+    property bool fitWidth: false
+    function resetView() {
+        zoom = 1.0; fitWidth = false
+        pdfCanvas.contentX = 0; pdfCanvas.contentY = 0
+    }
+    function setFit(widthMode) {
+        fitWidth = widthMode; zoom = 1.0
+        pdfCanvas.contentX = 0; pdfCanvas.contentY = 0
+    }
+    function toggleFocus() {
+        if (focusMode) { focusMode = false; return }
+        if (!pdfMode || !pdfPreview.ready || pdfPreview.busy) return
+        if (pagesOpen) { pagesOpen = false; pdfPreview.clearThumbnails() }
+        focusMode = true
+    }
     property bool dark: Application.styleHints.colorScheme === Qt.Dark
     property var roles: documentPreview.palette[dark ? "dark" : "light"]
     color: roles.canvas
@@ -37,12 +53,12 @@ ApplicationWindow {
     FileDialog {
         id: picker; title: "Open document"; fileMode: FileDialog.OpenFile
         nameFilters: ["Text documents (*.txt *.md *.markdown *.log)", "All files (*)"]
-        onAccepted: { window.pagesOpen = false; window.pdfMode = false; pdfPreview.clear(); documentPreview.open(selectedFile) }
+        onAccepted: { window.focusMode = false; window.pagesOpen = false; window.pdfMode = false; pdfPreview.clear(); documentPreview.open(selectedFile) }
     }
     FileDialog {
         id: pdfPicker; title: "Open trusted PDF"; fileMode: FileDialog.OpenFile
         nameFilters: ["PDF documents (*.pdf)"]
-        onAccepted: { documentPreview.clear(); window.pagesOpen = false; window.pdfMode = true; window.zoom = 1.0; pdfPreview.open(selectedFile) }
+        onAccepted: { documentPreview.clear(); window.focusMode = false; window.pagesOpen = false; window.pdfMode = true; window.resetView(); pdfPreview.open(selectedFile) }
     }
     Dialog {
         id: trustDialog; title: "Trusted PDF preview"
@@ -71,17 +87,23 @@ ApplicationWindow {
         }
     }
     Shortcut { sequences: [StandardKey.Open]; onActivated: picker.open() }
-    Shortcut { sequences: [StandardKey.Find]; onActivated: query.forceActiveFocus() }
+    Shortcut { sequences: [StandardKey.Find]; enabled: !window.pdfMode; onActivated: query.forceActiveFocus() }
+    Shortcut { sequence: "Ctrl+0"; enabled: window.pdfMode && pdfPreview.ready; onActivated: window.setFit(false) }
+    Shortcut { sequence: "Ctrl+1"; enabled: window.pdfMode && pdfPreview.ready; onActivated: window.setFit(true) }
+    Shortcut { sequence: "F11"; enabled: window.pdfMode && pdfPreview.ready && !pdfPreview.busy; onActivated: window.toggleFocus() }
+    Shortcut { sequence: "Escape"; enabled: window.focusMode; onActivated: window.focusMode = false }
     component RoundedButton: Button {
         background: Rectangle {
             radius: 12
-            color: parent.down ? window.roles["outline-soft"] : window.roles["surface-tonal"]
+            color: parent.down || parent.checked ? window.roles["outline-soft"] : window.roles["surface-tonal"]
             border.color: parent.activeFocus ? window.roles["focus-ring"] : window.roles["outline-soft"]
         }
     }
     ColumnLayout {
-        anchors.fill: parent; anchors.margins: 16; spacing: 12
+        anchors.fill: parent; anchors.margins: window.focusMode ? 6 : 16; spacing: window.focusMode ? 6 : 12
         Rectangle {
+            visible: !window.focusMode
+            objectName: "openToolbar"
             Layout.fillWidth: true; implicitHeight: toolbar.implicitHeight + 20
             radius: 18; color: window.roles.surface; border.color: window.roles["outline-soft"]
             RowLayout {
@@ -89,7 +111,7 @@ ApplicationWindow {
                 RoundedButton { text: "Open text"; Accessible.name: "Open local text document"; onClicked: picker.open() }
                 RoundedButton { text: "Open PDF"; Accessible.name: "Open trusted PDF"; onClicked: trustDialog.open() }
                 Label { text: window.pdfMode && pdfPreview.ready ? pdfPreview.name : documentPreview.ready ? documentPreview.name : "Viewer"; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true; color: window.roles.text }
-                RoundedButton { text: "Close"; enabled: documentPreview.ready || pdfPreview.ready || pdfPreview.busy; onClicked: { documentPreview.clear(); pdfPreview.clear(); window.pagesOpen = false; window.pdfMode = false } }
+                RoundedButton { text: "Close"; enabled: documentPreview.ready || pdfPreview.ready || pdfPreview.busy; onClicked: { documentPreview.clear(); pdfPreview.clear(); window.focusMode = false; window.pagesOpen = false; window.pdfMode = false } }
             }
         }
         Rectangle {
@@ -109,7 +131,7 @@ ApplicationWindow {
             Rectangle {
                 id: pageRail
                 objectName: "pageRail"
-                visible: window.pagesOpen && window.pdfMode && pdfPreview.ready
+                visible: !window.focusMode && window.pagesOpen && window.pdfMode && pdfPreview.ready
                 anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                 anchors.margins: 8; width: window.width < 560 ? 108 : 158
                 radius: 14; color: window.roles["surface-tonal"]
@@ -166,20 +188,25 @@ ApplicationWindow {
             }
             Flickable {
                 id: pdfCanvas
+                objectName: "pdfCanvas"
                 anchors.left: pageRail.visible ? pageRail.right : parent.left
                 anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
-                anchors.margins: 14; clip: true
+                anchors.margins: window.focusMode ? 4 : 14; clip: true
                 visible: window.pdfMode && pdfPreview.ready
                 contentWidth: Math.max(width, pageImage.width)
                 contentHeight: Math.max(height, pageImage.height)
                 boundsBehavior: Flickable.StopAtBounds
                 Image {
                     id: pageImage
+                    objectName: "pageImage"
                     source: pdfPreview.image; cache: false
                     fillMode: Image.PreserveAspectFit
-                    width: Math.max(1, pdfCanvas.width * window.zoom)
-                    height: sourceSize.width > 0 ? width * sourceSize.height / sourceSize.width : 1
+                    readonly property real aspect: sourceSize.width > 0 && sourceSize.height > 0 ? sourceSize.width / sourceSize.height : 1
+                    readonly property real baseWidth: window.fitWidth ? pdfCanvas.width : Math.min(pdfCanvas.width, pdfCanvas.height * aspect)
+                    width: Math.max(1, Math.min(baseWidth * window.zoom, 8192, 8192 * aspect))
+                    height: Math.max(1, width / aspect)
                     x: Math.max(0, (pdfCanvas.width - width) / 2)
+                    y: Math.max(0, (pdfCanvas.height - height) / 2)
                     Accessible.name: "PDF page " + pdfPreview.page + " of " + pdfPreview.pages
                     Accessible.role: Accessible.Graphic
                 }
@@ -225,7 +252,7 @@ ApplicationWindow {
                 }
                 RoundedButton { text: "›"; Accessible.name: "Next page"; enabled: pdfPreview.ready && !pdfPreview.busy && pdfPreview.page < pdfPreview.pages; onClicked: { pdfPreview.go(pdfPreview.page + 1); pdfCanvas.contentY = 0 } }
                 Item { Layout.fillWidth: true }
-                RoundedButton { text: "−"; Accessible.name: "Zoom out"; enabled: pdfPreview.ready && window.zoom > 0.75; onClicked: window.zoom = Math.max(0.75, window.zoom - 0.25) }
+                RoundedButton { text: "−"; Accessible.name: "Zoom out"; enabled: pdfPreview.ready && window.zoom > 1; onClicked: { window.zoom = Math.max(1, window.zoom - 0.25); pdfCanvas.returnToBounds() } }
                 Label { text: Math.round(window.zoom * 100) + "%"; color: window.roles.text }
                 RoundedButton { text: "+"; Accessible.name: "Zoom in"; enabled: pdfPreview.ready && window.zoom < 2.0; onClicked: window.zoom = Math.min(2.0, window.zoom + 0.25) }
             }
@@ -233,7 +260,25 @@ ApplicationWindow {
         RowLayout {
             visible: window.pdfMode
             Layout.fillWidth: true
+            spacing: 4
             RoundedButton {
+                text: window.focusMode ? "Exit focus" : "Focus"
+                Accessible.name: window.focusMode ? "Exit focus reading mode" : "Enter focus reading mode"
+                enabled: window.focusMode || (pdfPreview.ready && !pdfPreview.busy)
+                onClicked: window.toggleFocus()
+            }
+            RoundedButton {
+                text: "Fit page"; Accessible.name: "Fit whole page"
+                enabled: pdfPreview.ready; checked: !window.fitWidth && window.zoom === 1
+                onClicked: window.setFit(false)
+            }
+            RoundedButton {
+                text: "Fit width"; Accessible.name: "Fit page width"
+                enabled: pdfPreview.ready; checked: window.fitWidth && window.zoom === 1
+                onClicked: window.setFit(true)
+            }
+            RoundedButton {
+                visible: !window.focusMode
                 text: window.pagesOpen ? "Hide pages" : "Pages"
                 Accessible.name: window.pagesOpen ? "Hide page previews" : "Show page previews"
                 enabled: pdfPreview.ready && (!pdfPreview.busy || pdfPreview.thumbnailLoading)
@@ -244,6 +289,7 @@ ApplicationWindow {
                 }
             }
             Label {
+                visible: !window.focusMode || pdfPreview.busy || !pdfPreview.status.startsWith("Read only")
                 text: pdfPreview.status; color: window.roles["text-soft"]
                 Layout.fillWidth: true; wrapMode: Text.WordWrap; Accessible.name: text
             }

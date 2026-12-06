@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -24,6 +25,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -56,6 +59,8 @@ private fun Reader() {
     var pdf by remember { mutableStateOf<PdfPreview.Page?>(null) }
     var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
     var zoom by remember { mutableStateOf(1f) }
+    var fitWidth by remember { mutableStateOf(false) }
+    var focusMode by remember { mutableStateOf(false) }
     var trustDialog by remember { mutableStateOf(false) }
     var pageDialog by remember { mutableStateOf(false) }
     var pageInput by remember { mutableStateOf("") }
@@ -93,6 +98,7 @@ private fun Reader() {
     }
     fun clearDocument() {
         closePages()
+        focusMode = false; fitWidth = false
         content = null; pdf = null; pdfBytes = null; query = ""; zoom = 1f; pageDialog = false; pageInput = ""
         status = "Open a local text document or trusted PDF."
     }
@@ -156,6 +162,7 @@ private fun Reader() {
     }
     val text = content
     val pdfPage = pdf
+    BackHandler(enabled = focusMode && !pageDialog && !pagesOpen) { focusMode = false }
     if (pageDialog && pdfPage != null) {
         val target = PdfPreview.pageIndex(pageInput, pdfPage.total)
         AlertDialog(
@@ -233,26 +240,38 @@ private fun Reader() {
         }
     }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(if (focusMode) 4.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(if (focusMode) 4.dp else 12.dp)) {
+            if (!focusMode) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                 Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Viewer", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(8.dp))
                     if (pdfJob != null && loading) TextButton(onClick = { pdfJob?.cancel() }) { Text("Cancel") }
                     if (text != null || pdfPage != null) OutlinedButton(onClick = { clearDocument() }, enabled = !loading) { Text("Close") }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!focusMode) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { launcher.launch(arrayOf("text/*", "application/octet-stream")) }, enabled = !loading, modifier = Modifier.weight(1f)) { Text("Open text") }
                 OutlinedButton(onClick = { trustDialog = true }, enabled = !loading, modifier = Modifier.weight(1f)) { Text("Open PDF") }
             }
             Surface(modifier = Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.large) {
                 if (pdfPage != null) key(pdfPage.page) {
-                    BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
-                        val w = maxWidth * zoom
-                        val h = maxHeight * zoom
-                        Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).verticalScroll(rememberScrollState())) {
-                            Image(pdfPage.bitmap.asImageBitmap(), contentDescription = "PDF page ${pdfPage.page + 1} of ${pdfPage.total}",
-                                modifier = Modifier.width(w).height(h), contentScale = ContentScale.Fit)
+                    BoxWithConstraints(Modifier.fillMaxSize().padding(if (focusMode) 2.dp else 8.dp)) {
+                        val density = LocalDensity.current
+                        val size = ReadingLayout.page(
+                            constraints.maxWidth.coerceAtLeast(1).toFloat(),
+                            constraints.maxHeight.coerceAtLeast(1).toFloat(),
+                            pdfPage.bitmap.width, pdfPage.bitmap.height, fitWidth, zoom
+                        )
+                        val w = with(density) { size.width.toDp() }
+                        val h = with(density) { size.height.toDp() }
+                        val contentWidth = maxOf(maxWidth, w)
+                        val contentHeight = maxOf(maxHeight, h)
+                        key(fitWidth, zoom, focusMode) {
+                            Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).verticalScroll(rememberScrollState())) {
+                                Box(Modifier.size(contentWidth, contentHeight), contentAlignment = Alignment.Center) {
+                                    Image(pdfPage.bitmap.asImageBitmap(), contentDescription = "PDF page ${pdfPage.page + 1} of ${pdfPage.total}",
+                                        modifier = Modifier.size(w, h), contentScale = ContentScale.Fit)
+                                }
+                            }
                         }
                     }
                 } else if (text != null) SelectionContainer {
@@ -266,7 +285,7 @@ private fun Reader() {
                 }
             }
             if (pdfPage != null) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.fillMaxWidth().padding(if (focusMode) 4.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(if (focusMode) 2.dp else 6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         OutlinedButton(onClick = { goTo(pdfPage.page - 1) }, enabled = !loading && pdfPage.page > 0) { Text("Previous") }
                         TextButton(onClick = { pageInput = (pdfPage.page + 1).toString(); pageDialog = true }, enabled = !loading) { Text("${pdfPage.page + 1} / ${pdfPage.total}") }
@@ -278,11 +297,17 @@ private fun Reader() {
                         TextButton(onClick = { zoom = (zoom + .25f).coerceAtMost(2f) }, enabled = zoom < 2f) { Text("Zoom in") }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { loadPages(pdfPage.page) }, enabled = !loading) { Text("Pages") }
-                        TextButton(onClick = { zoom = 1f }, enabled = zoom != 1f) { Text("Fit page") }
+                        if (!focusMode) TextButton(onClick = { loadPages(pdfPage.page) }, enabled = !loading) { Text("Pages") }
+                        TextButton(onClick = { fitWidth = !fitWidth; zoom = 1f }) { Text(if (fitWidth) "Fit page" else "Fit width") }
+                        if (zoom != 1f) TextButton(onClick = { zoom = 1f }) { Text("Reset") }
+                        TextButton(onClick = { focusMode = !focusMode }, enabled = focusMode || !loading) { Text(if (focusMode) "Exit focus" else "Focus") }
                     }
-                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(status, style = MaterialTheme.typography.bodySmall)
+                    Text(if (fitWidth) "Fit width · display zoom" else "Fit page · display zoom", style = MaterialTheme.typography.labelSmall)
+                    if (loading) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (focusMode) TextButton(onClick = { pdfJob?.cancel() }) { Text("Cancel rendering") }
+                    }
+                    if (!focusMode || loading || status != "Read only · Local preview") Text(status, style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (text != null) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {

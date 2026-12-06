@@ -5,6 +5,7 @@
 #include <QEventLoop>
 #include <QImage>
 #include <QQuickWindow>
+#include <QQuickItem>
 #include <QCryptographicHash>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -138,7 +139,7 @@ int main(int argc, char **argv) {
         if (!window->setProperty("pagesOpen", true)) return 57;
         pdf.loadThumbnails(1);
         if (!awaitPdf(pdf) || pdf.thumbnails().size() != 2) return 58;
-        QTimer::singleShot(600, &app, [&app, window] {
+        QTimer::singleShot(600, &app, [&app, &pdf, window] {
             const QImage shot = window->grabWindow();
             if (shot.isNull()) { app.exit(43); return; }
             int reds = 0, blues = 0;
@@ -148,7 +149,26 @@ int main(int argc, char **argv) {
                     if (pixel.red() > 235 && pixel.green() < 20 && pixel.blue() < 20) ++reds;
                     if (pixel.blue() > 235 && pixel.green() < 20 && pixel.red() < 20) ++blues;
                 }
-            app.exit(reds > 500 && blues > 10 ? 0 : 44);
+            if (reds <= 500 || blues <= 10) { app.exit(44); return; }
+            auto *canvas = window->findChild<QQuickItem *>("pdfCanvas");
+            auto *image = window->findChild<QQuickItem *>("pageImage");
+            auto *rail = window->findChild<QQuickItem *>("pageRail");
+            auto *toolbar = window->findChild<QQuickItem *>("openToolbar");
+            if (!canvas || !image || !rail || !toolbar || !rail->isVisible()) { app.exit(59); return; }
+            if (image->width() > canvas->width() + 1 || image->height() > canvas->height() + 1) { app.exit(60); return; }
+            window->setProperty("fitWidth", true);
+            QTimer::singleShot(150, &app, [&app, &pdf, window, canvas, image, rail, toolbar] {
+                if (qAbs(image->width() - canvas->width()) > 1) { app.exit(61); return; }
+                if (!QMetaObject::invokeMethod(window, "toggleFocus")) { app.exit(64); return; }
+                window->setProperty("fitWidth", false);
+                window->resize(540, 800);
+                QTimer::singleShot(150, &app, [&app, &pdf, window, canvas, image, rail, toolbar] {
+                    if (rail->isVisible() || toolbar->isVisible() || !pdf.thumbnails().isEmpty() || !window->property("focusMode").toBool() || image->height() > canvas->height() + 1 ||
+                        image->width() > canvas->width() + 1) { app.exit(62); return; }
+                    if (!QMetaObject::invokeMethod(window, "toggleFocus")) { app.exit(65); return; }
+                    QTimer::singleShot(100, &app, [&app, toolbar] { app.exit(toolbar->isVisible() ? 0 : 63); });
+                });
+            });
         });
     } else if (app.arguments().contains("--smoke-test")) QTimer::singleShot(500, &app, &QCoreApplication::quit);
     return app.exec();
