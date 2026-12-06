@@ -1,0 +1,69 @@
+# Changelog
+
+## 0.1.0-alpha.1 — development candidate (2026-12-06)
+
+- Native Qt Quick Linux and Kotlin/Compose Android text preview source.
+- Bounded UTF-8 validation, explicit file selection and exact-text search.
+- Rust C ABI on Linux; temporary matching Kotlin decoder on Android.
+- Pinned GC UI source and local build/test evidence.
+- No published release or universal format support.
+
+## 0.1.0-alpha.2 — development candidate (2026-12-06)
+
+- Bounded trusted PDF page rendering on Linux and Android with previous/next controls and display zoom.
+- Real synthetic two-page rendering, Linux composed UI smoke and Android physical-device instrumentation passed.
+- Debug-signed Android candidate installed for development; temporary test package removed. No official release.
+- Trusted PDF only; parser isolation and broader format/security acceptance remain open.
+
+## 0.1.0-alpha.3 — development candidate (2026-12-06)
+
+- Fail-closed Linux Bubblewrap namespace isolation and asynchronous PDF subprocess lifecycle.
+- Direct page-number selection on both native platforms.
+- Linux namespace, renderer and composed UI tests passed; Android unit/build and physical renderer regression passed, matching debug-signed app upgraded in place.
+- Android parser isolation, hostile-file and full visual/device UI acceptance remain open. No official release.
+
+## 0.1.0-alpha.4 — development candidate (2026-12-06)
+
+- Android non-exported isolated PDF service, descriptor-based input and bounded pixel pipe.
+- Response validation, single-request guard, binding and pipe read deadlines; no in-process fallback.
+- Android 9 JVM tests and physical isolated UID/PID rendering regression passed; matching debug-signed app upgraded in place. Linux and Rust regressions passed.
+- No comprehensive hostile-document acceptance or official release.
+
+## 0.1.0-alpha.5 — development candidate (2026-12-06)
+
+- Verify Android read-only regular PDF descriptor and deny app-private directory access in the isolated renderer.
+- Versioned boundary flags, nonblocking bounded pipe reader and cancelable PDF jobs.
+- Physical pipe-fault and repeated real render recovery tests passed after correcting initial directory probe; matching debug-signed Android upgraded in place.
+- No comprehensive hostile-file, forced native worker death or release acceptance.
+
+## 0.1.0-alpha.6 — development candidate (2026-12-06)
+
+- Collapsible Linux page preview rail, grouped Android page selector and fit-page reset.
+- Bounded 240 px thumbnails via existing isolated renderers and GVP6 dimension-profile validation.
+- Linux composed UI and thumbnail tests passed; Android 11 JVM tests and physical full-page/thumbnail regression passed; in-place debug upgrade.
+- No official release or full interactive/visual acceptance.
+
+## 0.1.0-alpha.7 — development candidate (2026-12-06)
+
+- Adaptive whole-page and width fitting, centered aspect-preserving zoom, bounded display geometry.
+- Reduced-chrome focus reading on Linux and Android with explicit exit. Linux keyboard shortcuts.
+- Linux composed geometry/focus tests, Android 14 JVM tests and physical fit geometry/renderer regressions passed.
+- No official release or interactive Android visual acceptance.
+
+## 0.1.0-alpha.8 — development candidate (2026-12-06)
+
+- Consecutive three-page scroll reading groups on Linux and Android with explicit group navigation and single-page return.
+- Seven-page Linux fixture, group replacement and cleanup, composed list checks, Android group-boundary and actual raster tests.
+- Linux 8/8, Android 15/15 and physical rendering regression passed; no official release.
+
+## 0.1.0-alpha.9 — development candidate (2026-12-06)
+
+- Virtualized whole-document page list, viewport-centered live counter and bounded rolling cache on Linux and Android.
+- Reuse adjacent pages, evict outside window, automatically request visible and nearby pages.
+- Linux 9/9 and Rust 4/4, Android 16/16 and physical isolated rendering regression passed. No official release.
+
+## 0.1.0-alpha.10 — development candidate (2026-12-06)
+
+- Opt-in 2400 px isolated single-page Sharp raster profile, 1600 px Standard and rolling cache retained.
+- Quality control and Linux Ctrl+2 shortcut; preserve previous page on failed render.
+- Linux 9/9, Rust 4/4, Android 19/19 and physical Sharp/Standard regression passed. No official release.
