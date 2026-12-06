@@ -93,7 +93,7 @@ private fun Reader() {
     if (trustDialog) AlertDialog(
         onDismissRequest = { trustDialog = false },
         title = { Text("Trusted PDF preview") },
-        text = { Text("Development preview. Only open documents you created or trust. Renderer isolation is not qualified. PDFs up to 16 MiB; encrypted files unsupported.") },
+        text = { Text("Development preview. Only open documents you created or trust. An isolated renderer is required, but hostile-document qualification is incomplete. PDFs up to 16 MiB; encrypted files unsupported.") },
         confirmButton = { TextButton(onClick = { trustDialog = false; pdfLauncher.launch(arrayOf("application/pdf")) }) { Text("Continue") } },
         dismissButton = { TextButton(onClick = { trustDialog = false }) { Text("Cancel") } }
     )

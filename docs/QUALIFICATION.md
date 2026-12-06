@@ -27,3 +27,6 @@ This file records the Alpha.1 baseline. See [PDF-PREVIEW.md](PDF-PREVIEW.md) for
 
 ## Alpha.3 follow-up
 See [Alpha.3 isolation and qualification](ALPHA3-ISOLATION.md) for the newest local tests, physical-device upgrade and limitations.
+
+## Alpha.4 follow-up
+See [Alpha.4 Android isolation and qualification](ALPHA4-ANDROID-ISOLATION.md) for current local and physical verification.

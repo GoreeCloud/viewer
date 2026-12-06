@@ -18,3 +18,6 @@ Development candidate 0.1.0-alpha.3, 2026-12-06. This is an incremental qualific
 
 ## Limitations and next gates
 Continue to use trusted synthetic documents only. Namespace mounts include host read-only system libraries/data, the PNG decoder and metadata parser remain in the app, private runtime crash remnants possible; no seccomp/cgroup-wide resource policy, sandbox escape audit or comprehensive malicious-document qualification. Android PdfRenderer still runs in the app process, not isolated; Android IPC worker design/qualification is next. The Linux local snapshot path is not a hostile-tree security boundary. No native hosted CI, full interactive UI/accessibility/visual acceptance, PDFium integration, thumbnails, vector zoom, complete platform MIPS integration, SBOM, production signing or release. Existing Qt optional TaskTree and Android SDK compatibility warnings remain. No Linux production deployment. Source is a draft PR, not merged.
+
+## Alpha.4 follow-up
+Android in-process parser limitation above is historical. See [Alpha.4 Android isolation](ALPHA4-ANDROID-ISOLATION.md) for current implementation, physical evidence and remaining limitations.

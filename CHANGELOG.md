@@ -21,3 +21,10 @@
 - Direct page-number selection on both native platforms.
 - Linux namespace, renderer and composed UI tests passed; Android unit/build and physical renderer regression passed, matching debug-signed app upgraded in place.
 - Android parser isolation, hostile-file and full visual/device UI acceptance remain open. No official release.
+
+## 0.1.0-alpha.4 — development candidate (2026-12-06)
+
+- Android non-exported isolated PDF service, descriptor-based input and bounded pixel pipe.
+- Response validation, single-request guard, binding and pipe read deadlines; no in-process fallback.
+- Android 9 JVM tests and physical isolated UID/PID rendering regression passed; matching debug-signed app upgraded in place. Linux and Rust regressions passed.
+- No comprehensive hostile-document acceptance or official release.

@@ -6,3 +6,6 @@ The PDF feature is for trusted synthetic documents only. Linux resource-limited 
 
 ## Alpha.3 isolation boundary
 Linux now requires Bubblewrap namespace isolation with no unsandboxed fallback; see [qualified scope and limitations](docs/ALPHA3-ISOLATION.md). Android remains in-process. Continue trusted synthetic documents only; no comprehensive hostile-file safety or production signing claim.
+
+## Alpha.4 Android isolation boundary
+Android PdfRenderer is now delegated to a non-exported isolated service, with read-only descriptor input and bounded validated pixel pipe. See [scope and remaining gates](docs/ALPHA4-ANDROID-ISOLATION.md). Continue trusted synthetic documents only. No guaranteed native worker termination or comprehensive hostile-file qualification.
