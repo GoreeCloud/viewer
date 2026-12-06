@@ -13,15 +13,27 @@ ApplicationWindow {
     property bool focusMode: false
     property bool fitWidth: false
     property bool scrollMode: false
+    property int visiblePage: 1
+    property int requestedPage: 0
     function loadReadingGroup(anchor) {
         if (!pdfPreview.ready || pdfPreview.busy) return
         if (pagesOpen) { pagesOpen = false; pdfPreview.clearThumbnails() }
         scrollMode = true
-        pdfPreview.loadReadingGroup(anchor)
-        readingList.positionViewAtBeginning()
+        visiblePage = anchor
+        requestedPage = anchor
+        pdfPreview.loadReadingWindow(anchor)
+        readingList.positionViewAtIndex(anchor - 1, ListView.Beginning)
+    }
+    function updateVisiblePage() {
+        if (!scrollMode || readingList.count === 0) return
+        let index = Math.floor((readingList.contentY - readingList.originY + readingList.height / 2) / (readingList.slotHeight + readingList.spacing))
+        visiblePage = Math.max(1, Math.min(pdfPreview.pages, index + 1))
+        if (requestedPage !== visiblePage) readingDelay.restart()
     }
     function exitScroll() {
         scrollMode = false
+        readingDelay.stop()
+        requestedPage = 0
         pdfPreview.clearThumbnails()
     }
     function selectReadingPage(page) {
@@ -29,6 +41,21 @@ ApplicationWindow {
         exitScroll()
         pdfPreview.go(page)
         pdfCanvas.contentX = 0; pdfCanvas.contentY = 0
+    }
+    Timer {
+        id: readingDelay; interval: 180; repeat: false
+        onTriggered: {
+            if (!window.scrollMode || pdfPreview.busy || window.requestedPage === window.visiblePage) return
+            window.requestedPage = window.visiblePage
+            pdfPreview.loadReadingWindow(window.visiblePage)
+        }
+    }
+    Connections {
+        target: pdfPreview
+        function onChanged() {
+            if (window.scrollMode && !pdfPreview.busy && window.requestedPage !== window.visiblePage)
+                readingDelay.restart()
+        }
     }
     function resetView() {
         zoom = 1.0; fitWidth = false
@@ -237,30 +264,42 @@ ApplicationWindow {
                 anchors.fill: parent; anchors.margins: 12
                 visible: window.scrollMode && pdfPreview.ready
                 clip: true; spacing: 14; boundsBehavior: Flickable.StopAtBounds
-                model: window.scrollMode && pdfPreview.readingGroup ? pdfPreview.thumbnails : []
+                readonly property real slotHeight: Math.max(220, height * 0.94)
+                model: window.scrollMode && pdfPreview.ready ? pdfPreview.pages : 0
+                cacheBuffer: 0
+                onContentYChanged: window.updateVisiblePage()
+                onMovementEnded: window.updateVisiblePage()
                 delegate: Column {
-                    required property var modelData
-                    width: readingList.width; spacing: 5
+                    required property int index
+                    readonly property int pageNumber: index + 1
+                    readonly property var entry: {
+                        let entries = pdfPreview.thumbnails
+                        if (pdfPreview.readingGroup)
+                            for (let i = 0; i < entries.length; i++)
+                                if (entries[i].page === pageNumber) return entries[i]
+                        return { image: "", failed: false }
+                    }
+                    width: readingList.width; height: readingList.slotHeight; spacing: 5
                     RoundedButton {
+                        id: pageButton
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: "Page " + modelData.page + " · Open single"
+                        text: "Page " + pageNumber + " · Open single"
                         enabled: !pdfPreview.busy
-                        Accessible.name: "Open page " + modelData.page + " in single-page view"
-                        onClicked: window.selectReadingPage(modelData.page)
+                        Accessible.name: "Open page " + pageNumber + " in single-page view"
+                        onClicked: window.selectReadingPage(pageNumber)
                     }
                     Image {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        source: modelData.image; cache: false
+                        source: entry.image; cache: false
                         fillMode: Image.PreserveAspectFit
-                        readonly property real ratio: sourceSize.width > 0 && sourceSize.height > 0 ? sourceSize.width / sourceSize.height : 0.77
-                        width: Math.max(1, Math.min(readingList.width - 12, 1600, 8192 * ratio))
-                        height: Math.max(1, width / ratio)
-                        Accessible.name: "PDF page " + modelData.page
+                        width: Math.max(1, Math.min(readingList.width - 12, 1600))
+                        height: Math.max(1, parent.height - pageButton.height - parent.spacing)
+                        Accessible.name: "PDF page " + pageNumber
                         Accessible.role: Accessible.Graphic
                         Rectangle {
                             anchors.fill: parent; visible: parent.status !== Image.Ready
                             color: window.roles["surface-tonal"]; radius: 8
-                            Label { anchors.centerIn: parent; text: modelData.failed ? "Page unavailable" : pdfPreview.busy ? "Loading page…" : "Not loaded"; color: window.roles.text }
+                            Label { anchors.centerIn: parent; text: entry.failed ? "Page unavailable" : "Loading when visible…"; color: window.roles.text }
                         }
                     }
                 }
@@ -313,13 +352,15 @@ ApplicationWindow {
                 id: readingControls
                 anchors.fill: parent; anchors.margins: 10; spacing: 6
                 visible: window.pdfMode && window.scrollMode
-                RoundedButton { text: "‹"; Accessible.name: "Previous reading group"; enabled: !pdfPreview.busy && pdfPreview.thumbnailStart > 1; onClicked: window.loadReadingGroup(pdfPreview.thumbnailStart - 1) }
+                RoundedButton { text: "‹"; Accessible.name: "Previous reading page"; enabled: window.visiblePage > 1; onClicked: readingList.positionViewAtIndex(window.visiblePage - 2, ListView.Beginning) }
                 Label {
-                    text: "Pages " + pdfPreview.thumbnailStart + "–" + Math.min(pdfPreview.pages, pdfPreview.thumbnailStart + 2) + " / " + pdfPreview.pages
+                    objectName: "visiblePageLabel"
+                    text: "Page " + window.visiblePage + " / " + pdfPreview.pages
                     color: window.roles.text; Layout.fillWidth: true; elide: Text.ElideRight
                 }
-                RoundedButton { text: "›"; Accessible.name: "Next reading group"; enabled: !pdfPreview.busy && pdfPreview.thumbnailStart + 3 <= pdfPreview.pages; onClicked: window.loadReadingGroup(pdfPreview.thumbnailStart + 3) }
-                RoundedButton { text: "Single"; Accessible.name: "Return to single page"; onClicked: window.exitScroll() }
+                RoundedButton { text: "›"; Accessible.name: "Next reading page"; enabled: window.visiblePage < pdfPreview.pages; onClicked: readingList.positionViewAtIndex(window.visiblePage, ListView.Beginning) }
+                RoundedButton { text: "Single"; Accessible.name: "Open visible page"; enabled: !pdfPreview.busy; onClicked: window.selectReadingPage(window.visiblePage) }
+                RoundedButton { text: "Exit"; Accessible.name: "Exit scroll reading"; onClicked: window.exitScroll() }
             }
         }
         RowLayout {

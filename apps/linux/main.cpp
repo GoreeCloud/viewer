@@ -73,6 +73,17 @@ int main(int argc, char **argv) {
         }
         pdf.clearThumbnails();
         for (const auto &file : oldFiles) if (QFile::exists(file)) return 83;
+        pdf.loadReadingWindow(2);
+        if (!awaitPdf(pdf) || pdf.thumbnails().size() != 3) return 86;
+        const auto old = pdf.thumbnails();
+        const auto evicted = old.at(0).toMap().value("image").toUrl().toLocalFile();
+        pdf.loadReadingWindow(3);
+        if (!awaitPdf(pdf) || pdf.thumbnailStart() != 2 || pdf.thumbnails().size() != 3 || QFile::exists(evicted)) return 87;
+        if (pdf.thumbnails().at(0).toMap().value("image") != old.at(1).toMap().value("image") ||
+            pdf.thumbnails().at(1).toMap().value("image") != old.at(2).toMap().value("image")) return 88;
+        pdf.loadReadingWindow(7);
+        if (!awaitPdf(pdf) || pdf.thumbnailStart() != 6 || pdf.thumbnails().size() != 2) return 89;
+        pdf.clearThumbnails();
         if (!original.open(QIODevice::ReadOnly) || QCryptographicHash::hash(original.readAll(), QCryptographicHash::Sha256) != hash) return 84;
         return pdf.ready() && pdf.page() == 1 && !pdf.readingGroup() ? 0 : 85;
     }
@@ -182,7 +193,35 @@ int main(int argc, char **argv) {
     engine.rootContext()->setContextProperty("pdfPreview", &pdf);
     engine.loadFromModule("GoreeCloud.Viewer", "Main");
     if (engine.rootObjects().isEmpty()) return 9;
-    if (app.arguments().contains("--pdf-ui-smoke")) {
+    if (app.arguments().contains("--scroll-ui-smoke")) {
+        const auto args = app.arguments();
+        const int index = args.indexOf("--scroll-ui-smoke");
+        if (index + 1 >= args.size()) return 91;
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        if (!window) return 92;
+        pdf.open(QUrl::fromLocalFile(args.at(index + 1)));
+        if (!awaitPdf(pdf) || pdf.pages() != 7 || !window->setProperty("pdfMode", true)) return 93;
+        if (!QMetaObject::invokeMethod(window, "loadReadingGroup", Q_ARG(QVariant, QVariant(1))) || !awaitPdf(pdf)) return 94;
+        auto *list = window->findChild<QQuickItem *>("readingList");
+        QTimer::singleShot(300, &app, [&app, &pdf, window, list] {
+            if (!list || list->property("count").toInt() != 7 || pdf.thumbnails().size() != 2) { app.exit(95); return; }
+            const QString evicted = pdf.thumbnails().first().toMap().value("image").toUrl().toLocalFile();
+            const double stride = list->property("slotHeight").toDouble() + list->property("spacing").toDouble();
+            list->setProperty("contentY", stride * 3);
+            QTimer::singleShot(800, &app, [&app, &pdf, window, list, evicted] {
+                if (!awaitPdf(pdf) || window->property("visiblePage").toInt() != 4 ||
+                    pdf.thumbnailStart() != 3 || pdf.thumbnails().size() != 3 || QFile::exists(evicted)) { app.exit(96); return; }
+                list->setProperty("contentY", list->property("contentHeight").toDouble() - list->height());
+                QTimer::singleShot(800, &app, [&app, &pdf, window] {
+                    if (!awaitPdf(pdf) || window->property("visiblePage").toInt() != 7 ||
+                        pdf.thumbnailStart() != 6 || pdf.thumbnails().size() != 2) { app.exit(97); return; }
+                    if (!QMetaObject::invokeMethod(window, "selectReadingPage", Q_ARG(QVariant, QVariant(7))) ||
+                        !awaitPdf(pdf) || pdf.page() != 7 || pdf.readingGroup()) { app.exit(98); return; }
+                    app.exit(0);
+                });
+            });
+        });
+    } else if (app.arguments().contains("--pdf-ui-smoke")) {
         const auto args = app.arguments();
         const int index = args.indexOf("--pdf-ui-smoke");
         if (index + 1 >= args.size()) return 40;
@@ -227,8 +266,12 @@ int main(int argc, char **argv) {
                         QTimer::singleShot(200, &app, [&app, &pdf, window, list] {
                             if (!list || !list->isVisible() || list->property("count").toInt() != 2 ||
                                 list->property("contentHeight").toDouble() <= list->height()) { app.exit(73); return; }
-                            if (!QMetaObject::invokeMethod(window, "exitScroll") || pdf.readingGroup() || !pdf.thumbnails().isEmpty()) { app.exit(74); return; }
-                            app.exit(0);
+                            list->setProperty("contentY", list->property("contentHeight").toDouble() - list->height());
+                            QTimer::singleShot(350, &app, [&app, &pdf, window] {
+                                if (window->property("visiblePage").toInt() != 2) { app.exit(90); return; }
+                                if (!QMetaObject::invokeMethod(window, "exitScroll") || pdf.readingGroup() || !pdf.thumbnails().isEmpty()) { app.exit(74); return; }
+                                app.exit(0);
+                            });
                         });
                     });
                 });

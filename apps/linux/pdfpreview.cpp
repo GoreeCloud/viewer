@@ -155,6 +155,32 @@ void PdfPreview::clearThumbnails() {
 }
 void PdfPreview::loadThumbnails(int anchor) { loadGroup(anchor, 5, 240); }
 void PdfPreview::loadReadingGroup(int anchor) { loadGroup(anchor, 3, maxSide); }
+// Stable page indices in the virtual list; keep only the visible page and adjacent pages.
+void PdfPreview::loadReadingWindow(int anchor) {
+    if (!ready() || busy() || anchor < 1 || anchor > pages_) return;
+    const int first = qMax(1, anchor - 1), last = qMin(pages_, anchor + 1);
+    QVariantList next;
+    for (int n = first; n <= last; ++n) {
+        QVariantMap entry{{"page", n}, {"image", QUrl()}, {"failed", false}};
+        if (readingGroup()) {
+            for (const auto &old : std::as_const(thumbnails_)) {
+                auto previous = old.toMap();
+                if (previous.value("page").toInt() == n) { entry = previous; break; }
+            }
+        }
+        next.append(entry);
+    }
+    for (const auto &old : std::as_const(thumbnails_)) {
+        const auto entry = old.toMap();
+        const int n = entry.value("page").toInt();
+        const auto url = entry.value("image").toUrl();
+        if ((!readingGroup() || n < first || n > last) && url.isLocalFile()) QFile::remove(url.toLocalFile());
+    }
+    thumbnails_ = next; groupSide_ = maxSide; thumbnailStart_ = first;
+    thumbnailLoading_ = true;
+    // Prioritize the visible page, then its neighbors; already loaded/failed entries are skipped.
+    renderThumbnail(anchor - first);
+}
 void PdfPreview::loadGroup(int anchor, int count, int side) {
     if (!ready() || busy() || anchor < 1 || anchor > pages_) return;
     resetThumbnails();
@@ -166,11 +192,19 @@ void PdfPreview::loadGroup(int anchor, int count, int side) {
     renderThumbnail(0);
 }
 void PdfPreview::renderThumbnail(int offset) {
-    if (offset >= thumbnails_.size()) {
+    if (offset >= thumbnails_.size()) offset = 0;
+    int pending = -1;
+    for (int n = 0; n < thumbnails_.size(); ++n) {
+        const int i = (offset + n) % thumbnails_.size();
+        const auto item = thumbnails_.at(i).toMap();
+        if (item.value("image").toUrl().isEmpty() && !item.value("failed").toBool()) { pending = i; break; }
+    }
+    if (pending < 0) {
         thumbnailLoading_ = false;
-        status_ = QStringLiteral("Read only · Page %1 of %2").arg(page_).arg(pages_);
+        status_ = readingGroup() ? QStringLiteral("Read only · Scroll reading") : QStringLiteral("Read only · Page %1 of %2").arg(page_).arg(pages_);
         emit changed(); return;
     }
+    offset = pending;
     auto entry = thumbnails_.at(offset).toMap();
     const int target = entry.value("page").toInt();
     const QString n = QString::number(target);

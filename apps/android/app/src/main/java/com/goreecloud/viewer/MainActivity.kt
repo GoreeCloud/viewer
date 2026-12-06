@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.graphics.asImageBitmap
@@ -39,6 +40,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 
 class MainActivity : ComponentActivity() {
@@ -69,12 +71,16 @@ private fun Reader() {
     var previews by remember { mutableStateOf<Map<Int, PdfPreview.Page>>(emptyMap()) }
     var previewFailed by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var scrollMode by remember { mutableStateOf(false) }
-    var readingAnchor by remember { mutableStateOf(0) }
+    var readingAnchor by remember { mutableStateOf(-1) }
+    var readingStart by remember { mutableStateOf(0) }
+    var visibleReadingPage by remember { mutableStateOf(0) }
+    val readingListState = rememberLazyListState()
     var readingPages by remember { mutableStateOf<Map<Int, PdfPreview.Page>>(emptyMap()) }
     var readingFailed by remember { mutableStateOf<Set<Int>>(emptySet()) }
     fun exitScroll() {
         if (scrollMode && loading) pdfJob?.cancel()
         scrollMode = false
+        readingAnchor = -1
         readingPages = emptyMap()
         readingFailed = emptySet()
     }
@@ -87,17 +93,22 @@ private fun Reader() {
         val bytes = pdfBytes ?: return
         val current = pdf ?: return
         if (loading || anchor !in 0 until current.total) return
-        val group = PdfPreview.readingGroup(anchor, current.total)
-        closePages()
-        readingAnchor = group.first
-        readingPages = if (current.page in group) mapOf(current.page to current) else emptyMap()
-        readingFailed = emptySet()
-        scrollMode = true
+        val window = PdfPreview.readingWindow(anchor, current.total)
+        if (!scrollMode) {
+            closePages()
+            readingStart = anchor
+            visibleReadingPage = anchor
+            scrollMode = true
+        }
+        readingAnchor = anchor
+        readingPages = readingPages.filterKeys { it in window }
+        if (current.page in window) readingPages = readingPages + (current.page to current)
+        readingFailed = readingFailed.filter { it in window }.toSet()
         loading = true
         pdfJob = scope.launch {
             try {
-                for (index in group) {
-                    if (index == current.page) continue
+                for (index in PdfPreview.readingOrder(anchor, current.total)) {
+                    if (index in readingPages || index in readingFailed) continue
                     try {
                         val result = runInterruptible(Dispatchers.IO) { PdfPreview.render(context, bytes, index) }
                         if (result.total == current.total) readingPages = readingPages + (index to result)
@@ -106,6 +117,27 @@ private fun Reader() {
                     catch (_: Exception) { readingFailed = readingFailed + index }
                 }
             } finally { loading = false; pdfJob = null }
+        }
+    }
+    LaunchedEffect(scrollMode) {
+        if (scrollMode) readingListState.scrollToItem(readingStart)
+    }
+    // Track the item nearest the viewport center; a fixed-height slot avoids layout jumps when pixels arrive.
+    val centeredReadingPage by remember {
+        derivedStateOf {
+            val info = readingListState.layoutInfo
+            val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+            info.visibleItemsInfo.minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - center) }?.index
+        }
+    }
+    LaunchedEffect(scrollMode, centeredReadingPage, loading) {
+        if (scrollMode) {
+            val anchor = centeredReadingPage ?: return@LaunchedEffect
+            visibleReadingPage = anchor
+            if (!loading && anchor != readingAnchor) {
+                delay(180)
+                loadReading(anchor)
+            }
         }
     }
     fun loadPages(anchor: Int) {
@@ -292,28 +324,24 @@ private fun Reader() {
             }
             Surface(modifier = Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.large) {
                 if (pdfPage != null && scrollMode) {
-                    val group = PdfPreview.readingGroup(readingAnchor, pdfPage.total)
-                    key(readingAnchor) {
-                        BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
-                            val density = LocalDensity.current
-                            val available = constraints.maxWidth.coerceAtLeast(1).toFloat()
-                            val height = constraints.maxHeight.coerceAtLeast(1).toFloat()
-                            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally) {
-                                items(group.toList(), key = { it }) { index ->
-                                    val raster = readingPages[index]
+                    BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
+                        val slotHeight = maxOf(200.dp, maxHeight * .94f)
+                        LazyColumn(Modifier.fillMaxSize(), state = readingListState,
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            items(pdfPage.total, key = { it }) { index ->
+                                val raster = readingPages[index]
+                                Column(Modifier.fillMaxWidth().height(slotHeight), horizontalAlignment = Alignment.CenterHorizontally) {
                                     TextButton(onClick = {
                                         if (raster != null) { pdf = raster; exitScroll(); status = "Read only · Local preview" }
                                         else { exitScroll(); goTo(index) }
                                     }, enabled = !loading) { Text("Page ${index + 1} · Open single") }
                                     if (raster != null) {
-                                        val size = ReadingLayout.page(available, height, raster.bitmap.width, raster.bitmap.height, true, 1f)
                                         Image(raster.bitmap.asImageBitmap(), contentDescription = "PDF page ${index + 1}",
-                                            modifier = Modifier.size(with(density) { size.width.toDp() }, with(density) { size.height.toDp() }),
-                                            contentScale = ContentScale.Fit)
-                                    } else Surface(Modifier.fillMaxWidth().height(180.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+                                            modifier = Modifier.fillMaxWidth().weight(1f), contentScale = ContentScale.Fit)
+                                    } else Surface(Modifier.fillMaxWidth().weight(1f), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
                                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            Text(if (index in readingFailed) "Page unavailable" else if (loading) "Loading page…" else "Not loaded")
+                                            Text(if (index in readingFailed) "Page unavailable" else "Loading when visible…")
                                         }
                                     }
                                 }
@@ -352,17 +380,27 @@ private fun Reader() {
                 }
             }
             if (pdfPage != null && scrollMode) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-                val group = PdfPreview.readingGroup(readingAnchor, pdfPage.total)
                 Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Pages ${group.first + 1}–${group.last + 1} of ${pdfPage.total}", style = MaterialTheme.typography.titleSmall)
+                    Text("Page ${visibleReadingPage + 1} of ${pdfPage.total}", style = MaterialTheme.typography.titleSmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { loadReading(group.first - 1) }, enabled = !loading && group.first > 0) { Text("Previous") }
-                        TextButton(onClick = { exitScroll() }) { Text("Single") }
-                        TextButton(onClick = { loadReading(group.last + 1) }, enabled = !loading && group.last + 1 < pdfPage.total) { Text("Next") }
+                        TextButton(onClick = { scope.launch { readingListState.scrollToItem(visibleReadingPage - 1) } }, enabled = visibleReadingPage > 0) { Text("Previous") }
+                        TextButton(onClick = {
+                            val target = visibleReadingPage
+                            val raster = readingPages[target]
+                            if (raster != null) { pdf = raster; exitScroll() }
+                            else { exitScroll(); goTo(target) }
+                        }, enabled = !loading) { Text("Single") }
+                        TextButton(onClick = { scope.launch { readingListState.scrollToItem(visibleReadingPage + 1) } }, enabled = visibleReadingPage + 1 < pdfPage.total) { Text("Next") }
+                        TextButton(onClick = { exitScroll() }) { Text("Exit") }
                     }
                     if (loading) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         TextButton(onClick = { pdfJob?.cancel() }) { Text("Cancel loading") }
+                    } else if (visibleReadingPage !in readingPages) {
+                        TextButton(onClick = {
+                            readingFailed = readingFailed - visibleReadingPage
+                            loadReading(visibleReadingPage)
+                        }) { Text("Retry page") }
                     }
                 }
             } else if (pdfPage != null) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {

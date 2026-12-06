@@ -38,6 +38,7 @@ public:
     bool readingGroup() const { return groupSide_ == 1600; }
     Q_INVOKABLE void loadThumbnails(int anchor);
     Q_INVOKABLE void loadReadingGroup(int anchor);
+    Q_INVOKABLE void loadReadingWindow(int anchor);
     Q_INVOKABLE void clearThumbnails();
     Q_INVOKABLE void open(const QUrl &url);
     Q_INVOKABLE void go(int page);

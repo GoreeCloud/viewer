@@ -14,3 +14,6 @@ Development candidate 0.1.0-alpha.8, 2026-12-06. Not Stable or Anchor.
 
 ## Remaining gates
 Trusted synthetic documents only. Explicit bounded groups are not seamless virtualized entire-document scrolling; no automatic visible-page tracking or group-mode zoom, large-document performance/peak memory and actual interactive Android scrolling/group navigation remain unqualified. Professional visual/accessibility audit and unique approved palette, native hosted CI, worker death/hang and comprehensive hostile-document qualification, shared Rust JNI, MIPS, SBOM, production signing/distribution and Linux deployment remain open. Existing Qt/AGP compatibility warnings remain. No official release.
+
+## Alpha.9 follow-up
+Explicit group navigation above is historical. See [Alpha.9 continuous reading](ALPHA9-CONTINUOUS-READING.md) for the rolling-window implementation and limitations.

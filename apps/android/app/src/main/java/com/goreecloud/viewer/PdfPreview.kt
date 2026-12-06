@@ -18,6 +18,12 @@ internal object PdfPreview {
     fun validSide(side: Int) = side == MAX_SIDE || side == THUMB_SIDE
     fun pageGroup(anchor: Int, total: Int): IntRange = group(anchor, total, GROUP_SIZE)
     fun readingGroup(anchor: Int, total: Int): IntRange = group(anchor, total, READING_GROUP_SIZE)
+    fun readingWindow(anchor: Int, total: Int): IntRange {
+        require(total in 1..MAX_PAGES && anchor in 0 until total)
+        return maxOf(0, anchor - 1)..minOf(total - 1, anchor + 1)
+    }
+    fun readingOrder(anchor: Int, total: Int): List<Int> =
+        readingWindow(anchor, total).sortedBy { kotlin.math.abs(it - anchor) }
     private fun group(anchor: Int, total: Int, count: Int): IntRange {
         require(total in 1..MAX_PAGES && anchor in 0 until total)
         val first = anchor / count * count

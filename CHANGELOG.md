@@ -55,3 +55,9 @@
 - Consecutive three-page scroll reading groups on Linux and Android with explicit group navigation and single-page return.
 - Seven-page Linux fixture, group replacement and cleanup, composed list checks, Android group-boundary and actual raster tests.
 - Linux 8/8, Android 15/15 and physical rendering regression passed; no official release.
+
+## 0.1.0-alpha.9 — development candidate (2026-12-06)
+
+- Virtualized whole-document page list, viewport-centered live counter and bounded rolling cache on Linux and Android.
+- Reuse adjacent pages, evict outside window, automatically request visible and nearby pages.
+- Linux 9/9 and Rust 4/4, Android 16/16 and physical isolated rendering regression passed. No official release.

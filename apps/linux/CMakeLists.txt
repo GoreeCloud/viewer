@@ -34,3 +34,6 @@ add_test(NAME reading_fixture COMMAND "${Python3_EXECUTABLE}" "${ROOT}/tests/pdf
 add_test(NAME reading_groups COMMAND viewer --reading-self-test "${CMAKE_CURRENT_BINARY_DIR}/reading-seven.pdf")
 set_tests_properties(reading_fixture PROPERTIES FIXTURES_SETUP reading_data)
 set_tests_properties(reading_groups PROPERTIES FIXTURES_REQUIRED reading_data ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+
+add_test(NAME scroll_ui_smoke COMMAND viewer --scroll-ui-smoke "${CMAKE_CURRENT_BINARY_DIR}/reading-seven.pdf")
+set_tests_properties(scroll_ui_smoke PROPERTIES FIXTURES_REQUIRED reading_data ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")

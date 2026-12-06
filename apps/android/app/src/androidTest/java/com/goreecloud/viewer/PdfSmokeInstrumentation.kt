@@ -93,7 +93,7 @@ class PdfSmokeInstrumentation : Instrumentation() {
                 else check(android.graphics.Color.blue(color) > 240 && android.graphics.Color.red(color) < 15)
                 thumb.bitmap.recycle()
             }
-            val reading = PdfPreview.readingGroup(1, 2).map { PdfPreview.render(targetContext, bytes, it) }
+            val reading = PdfPreview.readingWindow(1, 2).map { PdfPreview.render(targetContext, bytes, it) }
             check(reading.size == 2 && reading.map { it.page } == listOf(0, 1))
             for (page in reading) {
                 check(maxOf(page.bitmap.width, page.bitmap.height) == 1600)
@@ -104,7 +104,7 @@ class PdfSmokeInstrumentation : Instrumentation() {
             }
             check(bytes.contentEquals(before))
             check(targetContext.cacheDir.listFiles()?.none { it.name.startsWith("viewer-pdf-") } == true)
-            result.putString("stream", "PASS: pipe EOF/truncation/trailing data/dimensions/deadline/interruption/recovery; isolated UID/PID, read-only descriptor, private-directory denial, six full page renders, fit geometry, two 240px isolated thumbnails and two full reading-group rasters, corrupt PDF recovery, unchanged bytes and cleanup.\n")
+            result.putString("stream", "PASS: pipe EOF/truncation/trailing data/dimensions/deadline/interruption/recovery; isolated UID/PID, read-only descriptor, private-directory denial, six full page renders, fit geometry, two 240px isolated thumbnails and two full rolling-window rasters, corrupt PDF recovery, unchanged bytes and cleanup.\n")
             finish(Activity.RESULT_OK, result)
         } catch (e: Throwable) {
             result.putString("stream", "FAIL: " + e.javaClass.simpleName + ": " + (e.message ?: "") + "\n")

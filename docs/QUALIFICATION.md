@@ -42,3 +42,6 @@ See [Alpha.7 reading modes](ALPHA7-READING-MODES.md) for current qualification.
 
 ## Alpha.8 follow-up
 See [Alpha.8 scroll reading qualification](ALPHA8-SCROLL-READING.md) for current evidence.
+
+## Alpha.9 follow-up
+See [Alpha.9 continuous reading qualification](ALPHA9-CONTINUOUS-READING.md) for current evidence.
