@@ -14,3 +14,6 @@ Android ReadingLayout computes fit geometry in physical pixels before converting
 
 ## Limits
 Android physical instrumentation exercises geometry and rendering contracts, not interactive Compose focus/Back/scroll controls. Linux tests exercise composed window offscreen, not comprehensive visual, keyboard or accessibility acceptance. Trusted synthetic documents only. No continuous scroll, tiled/vector zoom, full native hosted CI, hostile-file or actual worker death/hang qualification, shared Rust JNI, MIPS, SBOM, official release, production signing or Linux deployment. Existing Qt/AGP compatibility warnings remain.
+
+## Alpha.8 follow-up
+See [Alpha.8 scroll reading](ALPHA8-SCROLL-READING.md) for bounded consecutive-page mode.

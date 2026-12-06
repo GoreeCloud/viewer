@@ -68,10 +68,45 @@ private fun Reader() {
     var groupAnchor by remember { mutableStateOf(0) }
     var previews by remember { mutableStateOf<Map<Int, PdfPreview.Page>>(emptyMap()) }
     var previewFailed by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var scrollMode by remember { mutableStateOf(false) }
+    var readingAnchor by remember { mutableStateOf(0) }
+    var readingPages by remember { mutableStateOf<Map<Int, PdfPreview.Page>>(emptyMap()) }
+    var readingFailed by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    fun exitScroll() {
+        if (scrollMode && loading) pdfJob?.cancel()
+        scrollMode = false
+        readingPages = emptyMap()
+        readingFailed = emptySet()
+    }
     fun closePages() {
         pagesOpen = false
         previews = emptyMap()
         previewFailed = emptySet()
+    }
+    fun loadReading(anchor: Int) {
+        val bytes = pdfBytes ?: return
+        val current = pdf ?: return
+        if (loading || anchor !in 0 until current.total) return
+        val group = PdfPreview.readingGroup(anchor, current.total)
+        closePages()
+        readingAnchor = group.first
+        readingPages = if (current.page in group) mapOf(current.page to current) else emptyMap()
+        readingFailed = emptySet()
+        scrollMode = true
+        loading = true
+        pdfJob = scope.launch {
+            try {
+                for (index in group) {
+                    if (index == current.page) continue
+                    try {
+                        val result = runInterruptible(Dispatchers.IO) { PdfPreview.render(context, bytes, index) }
+                        if (result.total == current.total) readingPages = readingPages + (index to result)
+                        else { result.bitmap.recycle(); readingFailed = readingFailed + index }
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { readingFailed = readingFailed + index }
+                }
+            } finally { loading = false; pdfJob = null }
+        }
     }
     fun loadPages(anchor: Int) {
         val bytes = pdfBytes ?: return
@@ -97,6 +132,7 @@ private fun Reader() {
         }
     }
     fun clearDocument() {
+        exitScroll()
         closePages()
         focusMode = false; fitWidth = false
         content = null; pdf = null; pdfBytes = null; query = ""; zoom = 1f; pageDialog = false; pageInput = ""
@@ -162,7 +198,9 @@ private fun Reader() {
     }
     val text = content
     val pdfPage = pdf
-    BackHandler(enabled = focusMode && !pageDialog && !pagesOpen) { focusMode = false }
+    BackHandler(enabled = scrollMode || (focusMode && !pageDialog && !pagesOpen)) {
+        if (scrollMode) exitScroll() else focusMode = false
+    }
     if (pageDialog && pdfPage != null) {
         val target = PdfPreview.pageIndex(pageInput, pdfPage.total)
         AlertDialog(
@@ -253,7 +291,36 @@ private fun Reader() {
                 OutlinedButton(onClick = { trustDialog = true }, enabled = !loading, modifier = Modifier.weight(1f)) { Text("Open PDF") }
             }
             Surface(modifier = Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.large) {
-                if (pdfPage != null) key(pdfPage.page) {
+                if (pdfPage != null && scrollMode) {
+                    val group = PdfPreview.readingGroup(readingAnchor, pdfPage.total)
+                    key(readingAnchor) {
+                        BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
+                            val density = LocalDensity.current
+                            val available = constraints.maxWidth.coerceAtLeast(1).toFloat()
+                            val height = constraints.maxHeight.coerceAtLeast(1).toFloat()
+                            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                items(group.toList(), key = { it }) { index ->
+                                    val raster = readingPages[index]
+                                    TextButton(onClick = {
+                                        if (raster != null) { pdf = raster; exitScroll(); status = "Read only · Local preview" }
+                                        else { exitScroll(); goTo(index) }
+                                    }, enabled = !loading) { Text("Page ${index + 1} · Open single") }
+                                    if (raster != null) {
+                                        val size = ReadingLayout.page(available, height, raster.bitmap.width, raster.bitmap.height, true, 1f)
+                                        Image(raster.bitmap.asImageBitmap(), contentDescription = "PDF page ${index + 1}",
+                                            modifier = Modifier.size(with(density) { size.width.toDp() }, with(density) { size.height.toDp() }),
+                                            contentScale = ContentScale.Fit)
+                                    } else Surface(Modifier.fillMaxWidth().height(180.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Text(if (index in readingFailed) "Page unavailable" else if (loading) "Loading page…" else "Not loaded")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (pdfPage != null) key(pdfPage.page) {
                     BoxWithConstraints(Modifier.fillMaxSize().padding(if (focusMode) 2.dp else 8.dp)) {
                         val density = LocalDensity.current
                         val size = ReadingLayout.page(
@@ -284,7 +351,21 @@ private fun Reader() {
                     Text("Text and trusted PDF preview · More formats planned", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (pdfPage != null) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+            if (pdfPage != null && scrollMode) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+                val group = PdfPreview.readingGroup(readingAnchor, pdfPage.total)
+                Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Pages ${group.first + 1}–${group.last + 1} of ${pdfPage.total}", style = MaterialTheme.typography.titleSmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { loadReading(group.first - 1) }, enabled = !loading && group.first > 0) { Text("Previous") }
+                        TextButton(onClick = { exitScroll() }) { Text("Single") }
+                        TextButton(onClick = { loadReading(group.last + 1) }, enabled = !loading && group.last + 1 < pdfPage.total) { Text("Next") }
+                    }
+                    if (loading) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        TextButton(onClick = { pdfJob?.cancel() }) { Text("Cancel loading") }
+                    }
+                }
+            } else if (pdfPage != null) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.fillMaxWidth().padding(if (focusMode) 4.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(if (focusMode) 2.dp else 6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         OutlinedButton(onClick = { goTo(pdfPage.page - 1) }, enabled = !loading && pdfPage.page > 0) { Text("Previous") }
@@ -302,6 +383,7 @@ private fun Reader() {
                         if (zoom != 1f) TextButton(onClick = { zoom = 1f }) { Text("Reset") }
                         TextButton(onClick = { focusMode = !focusMode }, enabled = focusMode || !loading) { Text(if (focusMode) "Exit focus" else "Focus") }
                     }
+                    if (!focusMode) TextButton(onClick = { loadReading(pdfPage.page) }, enabled = !loading) { Text("Scroll pages") }
                     Text(if (fitWidth) "Fit width · display zoom" else "Fit page · display zoom", style = MaterialTheme.typography.labelSmall)
                     if (loading) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())

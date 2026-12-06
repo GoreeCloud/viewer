@@ -3,6 +3,14 @@ package com.goreecloud.viewer
 import org.junit.Assert.*
 import org.junit.Test
 class PdfPreviewTest {
+    @Test fun boundedReadingGroups() {
+        assertEquals(0..1, PdfPreview.readingGroup(1, 2))
+        assertEquals(0..2, PdfPreview.readingGroup(2, 7))
+        assertEquals(3..5, PdfPreview.readingGroup(3, 7))
+        assertEquals(6..6, PdfPreview.readingGroup(6, 7))
+        assertEquals(9999..9999, PdfPreview.readingGroup(9999, 10000))
+        assertThrows(IllegalArgumentException::class.java) { PdfPreview.readingGroup(7, 7) }
+    }
     @Test fun thumbnailGroupsAndDimensions() {
         assertEquals(0..1, PdfPreview.pageGroup(1, 2))
         assertEquals(5..9, PdfPreview.pageGroup(7, 10000))

@@ -21,6 +21,7 @@ class PdfPreview final : public QObject {
     Q_PROPERTY(QVariantList thumbnails READ thumbnails NOTIFY changed)
     Q_PROPERTY(int thumbnailStart READ thumbnailStart NOTIFY changed)
     Q_PROPERTY(bool thumbnailLoading READ thumbnailLoading NOTIFY changed)
+    Q_PROPERTY(bool readingGroup READ readingGroup NOTIFY changed)
 public:
     explicit PdfPreview(QObject *parent = nullptr);
     ~PdfPreview() override;
@@ -34,7 +35,9 @@ public:
     QVariantList thumbnails() const { return thumbnails_; }
     int thumbnailStart() const { return thumbnailStart_; }
     bool thumbnailLoading() const { return thumbnailLoading_; }
+    bool readingGroup() const { return groupSide_ == 1600; }
     Q_INVOKABLE void loadThumbnails(int anchor);
+    Q_INVOKABLE void loadReadingGroup(int anchor);
     Q_INVOKABLE void clearThumbnails();
     Q_INVOKABLE void open(const QUrl &url);
     Q_INVOKABLE void go(int page);
@@ -50,6 +53,8 @@ private:
     QUrl image_;
     QVariantList thumbnails_;
     int thumbnailStart_ = 0;
+    int groupSide_ = 240;
+    void loadGroup(int anchor, int count, int side);
     bool thumbnailLoading_ = false;
     QString thumbnailOutput_;
     void renderThumbnail(int offset);

@@ -29,3 +29,8 @@ add_test(NAME pdf_ui_smoke COMMAND viewer --pdf-ui-smoke "${CMAKE_CURRENT_BINARY
 add_test(NAME pdf_sandbox COMMAND viewer --sandbox-self-test "${CMAKE_CURRENT_BINARY_DIR}/synthetic.pdf")
 set_tests_properties(pdf_preview pdf_ui_smoke pdf_sandbox PROPERTIES FIXTURES_REQUIRED pdf_data ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 set_tests_properties(native_preview qml_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+
+add_test(NAME reading_fixture COMMAND "${Python3_EXECUTABLE}" "${ROOT}/tests/pdf_fixture.py" "${CMAKE_CURRENT_BINARY_DIR}/reading-seven.pdf" 7)
+add_test(NAME reading_groups COMMAND viewer --reading-self-test "${CMAKE_CURRENT_BINARY_DIR}/reading-seven.pdf")
+set_tests_properties(reading_fixture PROPERTIES FIXTURES_SETUP reading_data)
+set_tests_properties(reading_groups PROPERTIES FIXTURES_REQUIRED reading_data ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")

@@ -14,11 +14,14 @@ internal object PdfPreview {
     const val MAX_SIDE = 1600
     const val THUMB_SIDE = 240
     const val GROUP_SIZE = 5
+    const val READING_GROUP_SIZE = 3
     fun validSide(side: Int) = side == MAX_SIDE || side == THUMB_SIDE
-    fun pageGroup(anchor: Int, total: Int): IntRange {
+    fun pageGroup(anchor: Int, total: Int): IntRange = group(anchor, total, GROUP_SIZE)
+    fun readingGroup(anchor: Int, total: Int): IntRange = group(anchor, total, READING_GROUP_SIZE)
+    private fun group(anchor: Int, total: Int, count: Int): IntRange {
         require(total in 1..MAX_PAGES && anchor in 0 until total)
-        val first = anchor / GROUP_SIZE * GROUP_SIZE
-        return first until minOf(total, first + GROUP_SIZE)
+        val first = anchor / count * count
+        return first until minOf(total, first + count)
     }
     data class Page(val bitmap: Bitmap, val page: Int, val total: Int, val workerUid: Int, val workerPid: Int, val boundaryFlags: Int)
 

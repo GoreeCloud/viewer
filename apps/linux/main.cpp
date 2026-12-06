@@ -39,6 +39,43 @@ int main(int argc, char **argv) {
         const int index = args.indexOf("--sandbox-self-test");
         return index + 1 < args.size() && PdfSandbox::selfTest(args.at(index + 1)) ? 0 : 50;
     }
+    if (app.arguments().contains("--reading-self-test")) {
+        const auto args = app.arguments();
+        const int index = args.indexOf("--reading-self-test");
+        if (index + 1 >= args.size()) return 75;
+        QFile original(args.at(index + 1));
+        if (!original.open(QIODevice::ReadOnly)) return 76;
+        const QByteArray hash = QCryptographicHash::hash(original.readAll(), QCryptographicHash::Sha256);
+        original.close();
+        pdf.open(QUrl::fromLocalFile(args.at(index + 1)));
+        if (!awaitPdf(pdf) || !pdf.ready() || pdf.pages() != 7) return 77;
+        QStringList oldFiles;
+        for (int anchor : {2, 4, 7, 1}) {
+            pdf.loadReadingGroup(anchor);
+            if (!awaitPdf(pdf) || !pdf.readingGroup()) return 78;
+            for (const auto &file : oldFiles) if (QFile::exists(file)) return 79;
+            oldFiles.clear();
+            const int start = (anchor - 1) / 3 * 3 + 1;
+            const int count = qMin(3, 8 - start);
+            if (pdf.thumbnailStart() != start || pdf.thumbnails().size() != count || pdf.page() != 1) return 80;
+            for (int i = 0; i < count; ++i) {
+                const auto entry = pdf.thumbnails().at(i).toMap();
+                const QString path = entry.value("image").toUrl().toLocalFile();
+                QImage image(path);
+                if (image.isNull() || qMax(image.width(), image.height()) != 1600 || entry.value("page").toInt() != start + i) return 81;
+                const QColor pixel = image.pixelColor(image.width()/2, image.height()/2);
+                const int color = (start + i - 1) % 3;
+                if ((color == 0 && (pixel.red() < 240 || pixel.blue() > 15)) ||
+                    (color == 1 && (pixel.blue() < 240 || pixel.red() > 15)) ||
+                    (color == 2 && (pixel.green() < 240 || pixel.red() > 15))) return 82;
+                oldFiles.append(path);
+            }
+        }
+        pdf.clearThumbnails();
+        for (const auto &file : oldFiles) if (QFile::exists(file)) return 83;
+        if (!original.open(QIODevice::ReadOnly) || QCryptographicHash::hash(original.readAll(), QCryptographicHash::Sha256) != hash) return 84;
+        return pdf.ready() && pdf.page() == 1 && !pdf.readingGroup() ? 0 : 85;
+    }
     if (app.arguments().contains("--pdf-self-test")) {
         const auto args = app.arguments();
         const int index = args.indexOf("--pdf-self-test");
@@ -78,6 +115,23 @@ int main(int argc, char **argv) {
         for (const auto &thumb : thumbnailFiles) if (QFile::exists(thumb)) return 55;
         pdf.loadThumbnails(1); pdf.clearThumbnails(); QCoreApplication::processEvents();
         if (pdf.busy() || pdf.thumbnailLoading() || !pdf.thumbnails().isEmpty() || !pdf.ready()) return 56;
+        pdf.loadReadingGroup(2);
+        if (!awaitPdf(pdf) || !pdf.readingGroup() || pdf.thumbnails().size() != 2 || pdf.thumbnailStart() != 1) return 66;
+        QStringList readingFiles;
+        for (int i = 0; i < 2; ++i) {
+            auto entry = pdf.thumbnails().at(i).toMap();
+            QString path = entry.value("image").toUrl().toLocalFile();
+            QImage raster(path);
+            if (raster.isNull() || qMax(raster.width(), raster.height()) != 1600 || entry.value("page").toInt() != i + 1) return 67;
+            const QColor pixel = raster.pixelColor(raster.width()/2, raster.height()/2);
+            if (i == 0 ? pixel.red() < 240 : pixel.blue() < 240) return 68;
+            readingFiles.append(path);
+        }
+        pdf.clearThumbnails();
+        for (const auto &file : readingFiles) if (QFile::exists(file)) return 69;
+        if (pdf.readingGroup() || !pdf.ready() || pdf.page() != 1) return 70;
+        pdf.loadReadingGroup(1); pdf.clearThumbnails(); QCoreApplication::processEvents();
+        if (pdf.busy() || pdf.readingGroup() || !pdf.thumbnails().isEmpty()) return 71;
         pdf.go(0); pdf.go(3);
         if (pdf.page() != 1) return 25;
         pdf.go(2);
@@ -166,7 +220,17 @@ int main(int argc, char **argv) {
                     if (rail->isVisible() || toolbar->isVisible() || !pdf.thumbnails().isEmpty() || !window->property("focusMode").toBool() || image->height() > canvas->height() + 1 ||
                         image->width() > canvas->width() + 1) { app.exit(62); return; }
                     if (!QMetaObject::invokeMethod(window, "toggleFocus")) { app.exit(65); return; }
-                    QTimer::singleShot(100, &app, [&app, toolbar] { app.exit(toolbar->isVisible() ? 0 : 63); });
+                    QTimer::singleShot(100, &app, [&app, &pdf, window, toolbar] {
+                        if (!toolbar->isVisible()) { app.exit(63); return; }
+                        if (!QMetaObject::invokeMethod(window, "loadReadingGroup", Q_ARG(QVariant, QVariant(1))) || !awaitPdf(pdf)) { app.exit(72); return; }
+                        auto *list = window->findChild<QQuickItem *>("readingList");
+                        QTimer::singleShot(200, &app, [&app, &pdf, window, list] {
+                            if (!list || !list->isVisible() || list->property("count").toInt() != 2 ||
+                                list->property("contentHeight").toDouble() <= list->height()) { app.exit(73); return; }
+                            if (!QMetaObject::invokeMethod(window, "exitScroll") || pdf.readingGroup() || !pdf.thumbnails().isEmpty()) { app.exit(74); return; }
+                            app.exit(0);
+                        });
+                    });
                 });
             });
         });

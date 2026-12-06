@@ -145,7 +145,7 @@ void PdfPreview::resetThumbnails() {
         const QUrl url = entry.toMap().value("image").toUrl();
         if (url.isLocalFile()) QFile::remove(url.toLocalFile());
     }
-    thumbnails_.clear(); thumbnailStart_ = 0; thumbnailLoading_ = false;
+    thumbnails_.clear(); thumbnailStart_ = 0; thumbnailLoading_ = false; groupSide_ = 240;
 }
 void PdfPreview::clearThumbnails() {
     if (thumbnailLoading_) stop();
@@ -153,11 +153,14 @@ void PdfPreview::clearThumbnails() {
     if (ready() && !busy()) status_ = QStringLiteral("Read only · Page %1 of %2").arg(page_).arg(pages_);
     emit changed();
 }
-void PdfPreview::loadThumbnails(int anchor) {
+void PdfPreview::loadThumbnails(int anchor) { loadGroup(anchor, 5, 240); }
+void PdfPreview::loadReadingGroup(int anchor) { loadGroup(anchor, 3, maxSide); }
+void PdfPreview::loadGroup(int anchor, int count, int side) {
     if (!ready() || busy() || anchor < 1 || anchor > pages_) return;
     resetThumbnails();
-    thumbnailStart_ = ((anchor - 1) / 5) * 5 + 1;
-    for (int n = thumbnailStart_; n <= qMin(pages_, thumbnailStart_ + 4); ++n)
+    groupSide_ = side;
+    thumbnailStart_ = ((anchor - 1) / count) * count + 1;
+    for (int n = thumbnailStart_; n <= qMin(pages_, thumbnailStart_ + count - 1); ++n)
         thumbnails_.append(QVariantMap{{"page", n}, {"image", QUrl()}, {"failed", false}});
     thumbnailLoading_ = true;
     renderThumbnail(0);
@@ -173,14 +176,15 @@ void PdfPreview::renderThumbnail(int offset) {
     const QString n = QString::number(target);
     const QString output = directory_->filePath(QStringLiteral("thumb-%1-%2.png").arg(++serial_).arg(target));
     thumbnailOutput_ = output;
-    status_ = QStringLiteral("Loading page previews · %1/%2").arg(offset + 1).arg(thumbnails_.size());
-    start("/usr/bin/pdftoppm", {"-f", n, "-l", n, "-singlefile", "-scale-to", "240", "-png", "/document.pdf"}, output, 12000,
-        [this, output, entry, offset](bool ok) mutable {
+    const int side = groupSide_;
+    status_ = QStringLiteral("Loading %1 · %2/%3").arg(readingGroup() ? "reading pages" : "page previews").arg(offset + 1).arg(thumbnails_.size());
+    start("/usr/bin/pdftoppm", {"-f", n, "-l", n, "-singlefile", "-scale-to", QString::number(side), "-png", "/document.pdf"}, output, 12000,
+        [this, output, entry, offset, side](bool ok) mutable {
             thumbnailOutput_.clear();
             QImageReader reader(output, "png");
             const QSize size = ok ? reader.size() : QSize();
-            if (ok && size.isValid() && size.width() <= 240 && size.height() <= 240 &&
-                QFileInfo(output).size() <= 262144 && !reader.read().isNull()) {
+            if (ok && size.isValid() && size.width() <= side && size.height() <= side &&
+                QFileInfo(output).size() <= (side == 240 ? 262144 : maxBytes) && !reader.read().isNull()) {
                 entry["image"] = QUrl::fromLocalFile(output);
             } else {
                 QFile::remove(output); entry["failed"] = true;

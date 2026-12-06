@@ -49,3 +49,9 @@
 - Reduced-chrome focus reading on Linux and Android with explicit exit. Linux keyboard shortcuts.
 - Linux composed geometry/focus tests, Android 14 JVM tests and physical fit geometry/renderer regressions passed.
 - No official release or interactive Android visual acceptance.
+
+## 0.1.0-alpha.8 — development candidate (2026-12-06)
+
+- Consecutive three-page scroll reading groups on Linux and Android with explicit group navigation and single-page return.
+- Seven-page Linux fixture, group replacement and cleanup, composed list checks, Android group-boundary and actual raster tests.
+- Linux 8/8, Android 15/15 and physical rendering regression passed; no official release.
