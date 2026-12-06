@@ -17,3 +17,6 @@ Development candidate 0.1.0-alpha.4, 2026-12-06. Not Stable or Anchor. Linux imp
 
 ## Remaining gates
 Trusted synthetic documents only. Worker-reported identity and manifest evidence do not constitute an independent comprehensive isolation/escape audit. Add direct app-private storage and permission negative tests, binder-death, deadline, recovery, malformed frame and repeated lifecycle stress tests. No new Linux package or Android production release; native hosted CI, real interactive picker/page navigation, visual/accessibility, dependency/SBOM, MIPS, Rust JNI, production signing and distribution remain open. Existing Qt optional TaskTree and AGP SDK compatibility warnings remain. Linux namespace isolation is unchanged; no seccomp/cgroup or hostile-document qualification.
+
+## Alpha.5 follow-up
+See [Alpha.5 renderer resilience](ALPHA5-RENDERER-RESILIENCE.md) for GVP5 32-byte protocol, descriptor/private-directory checks, pipe-fault tests and cancel/recovery evidence. Alpha.4 protocol above is historical.

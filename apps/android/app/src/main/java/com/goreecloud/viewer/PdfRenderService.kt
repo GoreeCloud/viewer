@@ -13,6 +13,11 @@ import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import android.os.Process
+import android.system.Os
+import android.system.OsConstants
+import android.system.ErrnoException
+import android.util.Log
+import java.io.File
 import java.io.DataOutputStream
 import java.nio.ByteBuffer
 
@@ -39,7 +44,34 @@ class PdfRenderService : Service() {
         used = true
         ParcelFileDescriptor.AutoCloseOutputStream(output).use { raw ->
             try {
-                val renderer = try { PdfRenderer(input) } catch (e: Exception) { input.close(); throw e }
+                val renderer = try {
+                    // Verify the received descriptor is read-only and a bounded regular snapshot.
+                    val flags = Os.fcntlInt(input.fileDescriptor, OsConstants.F_GETFL, 0)
+                    val stat = Os.fstat(input.fileDescriptor)
+                    require(flags and OsConstants.O_ACCMODE == OsConstants.O_RDONLY)
+                    require(OsConstants.S_ISREG(stat.st_mode) && stat.st_size in 5L..PdfPreview.MAX_BYTES.toLong())
+                    // Do not read any private file. A read-open of the app-private directory
+                    // must be denied by the isolated worker's OS permissions.
+                    val privateDir = requireNotNull(message.data.getString("privateDir"))
+                    require(File(privateDir).name == packageName &&
+                        (privateDir == "/data/data/$packageName" ||
+                         Regex("/data/user/[0-9]+/" + Regex.escape(packageName)).matches(privateDir)))
+                    val denied = try {
+                        val fd = Os.open(privateDir, OsConstants.O_RDONLY, 0)
+                        Os.close(fd)
+                        false
+                    } catch (e: ErrnoException) {
+                        // Android may hide the app directory entirely in the isolated mount namespace.
+                        e.errno == OsConstants.EACCES || e.errno == OsConstants.EPERM || e.errno == OsConstants.ENOENT
+                    }
+                    require(denied)
+                    PdfRenderer(input)
+                } catch (e: Exception) {
+                    // No document path or content in the diagnostic.
+                    Log.w("ViewerPdfBoundary", "Descriptor/boundary setup refused: " + e.javaClass.simpleName +
+                        if (e is ErrnoException) " errno=" + e.errno else "")
+                    input.close(); throw e
+                }
                 renderer.use { pdf ->
                     require(pdf.pageCount in 1..PdfPreview.MAX_PAGES)
                     require(message.arg1 in 0 until pdf.pageCount)
@@ -52,7 +84,7 @@ class PdfRenderService : Service() {
                             val out = DataOutputStream(raw)
                             out.writeInt(PdfProtocol.MAGIC)
                             out.writeInt(w); out.writeInt(h); out.writeInt(message.arg1)
-                            out.writeInt(pdf.pageCount); out.writeInt(Process.myUid()); out.writeInt(Process.myPid())
+                            out.writeInt(pdf.pageCount); out.writeInt(Process.myUid()); out.writeInt(Process.myPid()); out.writeInt(PdfProtocol.REQUIRED_FLAGS)
                             val row = IntArray(w)
                             val buffer = ByteBuffer.allocate(w * 4)
                             for (y in 0 until h) {

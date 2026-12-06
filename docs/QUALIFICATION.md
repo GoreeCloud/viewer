@@ -30,3 +30,6 @@ See [Alpha.3 isolation and qualification](ALPHA3-ISOLATION.md) for the newest lo
 
 ## Alpha.4 follow-up
 See [Alpha.4 Android isolation and qualification](ALPHA4-ANDROID-ISOLATION.md) for current local and physical verification.
+
+## Alpha.5 follow-up
+See [Alpha.5 renderer resilience and qualification](ALPHA5-RENDERER-RESILIENCE.md) for current verification.

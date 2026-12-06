@@ -28,3 +28,10 @@
 - Response validation, single-request guard, binding and pipe read deadlines; no in-process fallback.
 - Android 9 JVM tests and physical isolated UID/PID rendering regression passed; matching debug-signed app upgraded in place. Linux and Rust regressions passed.
 - No comprehensive hostile-document acceptance or official release.
+
+## 0.1.0-alpha.5 — development candidate (2026-12-06)
+
+- Verify Android read-only regular PDF descriptor and deny app-private directory access in the isolated renderer.
+- Versioned boundary flags, nonblocking bounded pipe reader and cancelable PDF jobs.
+- Physical pipe-fault and repeated real render recovery tests passed after correcting initial directory probe; matching debug-signed Android upgraded in place.
+- No comprehensive hostile-file, forced native worker death or release acceptance.

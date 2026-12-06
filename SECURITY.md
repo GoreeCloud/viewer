@@ -9,3 +9,6 @@ Linux now requires Bubblewrap namespace isolation with no unsandboxed fallback; 
 
 ## Alpha.4 Android isolation boundary
 Android PdfRenderer is now delegated to a non-exported isolated service, with read-only descriptor input and bounded validated pixel pipe. See [scope and remaining gates](docs/ALPHA4-ANDROID-ISOLATION.md). Continue trusted synthetic documents only. No guaranteed native worker termination or comprehensive hostile-file qualification.
+
+## Alpha.5 boundary resilience
+The isolated Android worker checks the read-only regular descriptor and inability to open the parent-verified app-private directory. The parent validates boundary flags and uses nonblocking bounded pipe reads. See [scope and physical verification](docs/ALPHA5-RENDERER-RESILIENCE.md); no independent comprehensive security audit or native worker termination guarantee. Trusted synthetic documents only.

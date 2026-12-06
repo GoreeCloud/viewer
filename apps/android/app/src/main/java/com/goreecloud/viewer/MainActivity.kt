@@ -30,6 +30,8 @@ import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
 import com.goreecloud.ui.material3.GoreeAccent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 
@@ -46,6 +48,7 @@ private fun Reader() {
     var content by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("Open a local UTF-8 text document.") }
     var loading by remember { mutableStateOf(false) }
+    var pdfJob by remember { mutableStateOf<Job?>(null) }
     var query by remember { mutableStateOf("") }
     var pdf by remember { mutableStateOf<PdfPreview.Page?>(null) }
     var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
@@ -62,31 +65,31 @@ private fun Reader() {
         val current = pdf ?: return
         if (loading || index !in 0 until current.total || index == current.page) return
         loading = true
-        scope.launch {
+        pdfJob = scope.launch {
             try {
-                pdf = withContext(Dispatchers.IO) { PdfPreview.render(context, bytes, index) }
+                pdf = runInterruptible(Dispatchers.IO) { PdfPreview.render(context, bytes, index) }
                 status = "Read only · Local preview"
-            } catch (e: CancellationException) { throw e }
+            } catch (e: CancellationException) { status = "Rendering canceled; previous page retained."; throw e }
             catch (_: Exception) { status = "Page render failed; previous page retained." }
-            finally { loading = false }
+            finally { loading = false; pdfJob = null }
         }
     }
     val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             clearDocument(); loading = true; status = "Opening trusted PDF…"
-            scope.launch {
+            pdfJob = scope.launch {
                 try {
                     require(uri.scheme == "content")
-                    val result = withContext(Dispatchers.IO) {
+                    val result = runInterruptible(Dispatchers.IO) {
                         val bytes = context.contentResolver.openInputStream(uri)?.use(PdfPreview::read)
                             ?: throw IllegalArgumentException("Could not open PDF.")
                         bytes to PdfPreview.render(context, bytes, 0)
                     }
                     pdfBytes = result.first; pdf = result.second
                     status = "Read only · Local preview"
-                } catch (e: CancellationException) { throw e }
+                } catch (e: CancellationException) { status = "PDF opening canceled."; throw e }
                 catch (_: Exception) { status = "Could not open PDF. Encrypted, malformed or oversized files are unsupported." }
-                finally { loading = false }
+                finally { loading = false; pdfJob = null }
             }
         }
     }
@@ -154,6 +157,7 @@ private fun Reader() {
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                 Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Viewer", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(8.dp))
+                    if (pdfJob != null && loading) TextButton(onClick = { pdfJob?.cancel() }) { Text("Cancel") }
                     if (text != null || pdfPage != null) OutlinedButton(onClick = { clearDocument() }, enabled = !loading) { Text("Close") }
                 }
             }

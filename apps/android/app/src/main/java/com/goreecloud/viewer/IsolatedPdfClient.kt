@@ -5,22 +5,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
-import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
-import android.os.Process
-import android.os.SystemClock
-import android.system.ErrnoException
-import android.system.Os
-import android.system.OsConstants
-import android.system.StructPollfd
 import java.io.File
-import java.io.FileDescriptor
-import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -69,54 +60,18 @@ internal object IsolatedPdfClient {
             pipe[0].use { read ->
                 pipe[1].use { write ->
                     val message = Message.obtain(null, PdfProtocol.RENDER, index, 0)
-                    message.data = Bundle().apply { putParcelable("input", input); putParcelable("output", write) }
+                    val privateDir = app.applicationInfo.dataDir
+                    check(File(privateDir).isDirectory)
+                    message.data = Bundle().apply {
+                        putParcelable("input", input); putParcelable("output", write)
+                        // Fixed app-owned directory for the boundary probe only, never a document path.
+                        putString("privateDir", privateDir)
+                    }
                     Messenger(binder).send(message)
                 }
-                val deadline = SystemClock.elapsedRealtime() + RENDER_MS
-                val header = ByteArray(PdfProtocol.HEADER_BYTES)
-                readExactly(read.fileDescriptor, header, deadline)
-                val fields = IntArray(7)
-                ByteBuffer.wrap(header).asIntBuffer().get(fields)
-                val h = PdfProtocol.validate(fields, index, Process.myUid(), Process.myPid())
-                val bitmap = Bitmap.createBitmap(h.width, h.height, Bitmap.Config.ARGB_8888)
-                try {
-                    val rowBytes = ByteArray(h.rowBytes)
-                    val row = IntArray(h.width)
-                    for (y in 0 until h.height) {
-                        readExactly(read.fileDescriptor, rowBytes, deadline)
-                        ByteBuffer.wrap(rowBytes).asIntBuffer().get(row)
-                        bitmap.setPixels(row, 0, h.width, 0, y, h.width, 1)
-                    }
-                    // The worker must terminate the frame; reject trailing data.
-                    check(readSome(read.fileDescriptor, ByteArray(1), 0, 1, deadline) == 0) { "Unexpected renderer data." }
-                    return PdfPreview.Page(bitmap, h.page, h.total, h.uid, h.pid)
-                } catch (e: Throwable) { bitmap.recycle(); throw e }
+                return PdfPipeReader.readFrame(read.fileDescriptor, index, RENDER_MS)
             }
         } finally { app.unbindService(connection) }
     }
 
-    private fun readExactly(fd: FileDescriptor, buffer: ByteArray, deadline: Long) {
-        var offset = 0
-        while (offset < buffer.size) {
-            val n = readSome(fd, buffer, offset, buffer.size - offset, deadline)
-            check(n > 0) { "Incomplete renderer response." }
-            offset += n
-        }
-    }
-
-    private fun readSome(fd: FileDescriptor, buffer: ByteArray, offset: Int, length: Int, deadline: Long): Int {
-        while (true) {
-            val remaining = deadline - SystemClock.elapsedRealtime()
-            check(remaining > 0) { "Renderer response timed out." }
-            check(!Thread.currentThread().isInterrupted) { "Renderer interrupted." }
-            val poll = StructPollfd().apply { this.fd = fd; events = OsConstants.POLLIN.toShort() }
-            try {
-                val n = Os.poll(arrayOf(poll), minOf(remaining, 250L).toInt())
-                if (n == 0) continue
-                return Os.read(fd, buffer, offset, length)
-            } catch (e: ErrnoException) {
-                if (e.errno != OsConstants.EINTR && e.errno != OsConstants.EAGAIN) throw e
-            }
-        }
-    }
 }

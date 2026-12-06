@@ -12,7 +12,7 @@ internal object PdfPreview {
     const val MAX_BYTES = 16 * 1024 * 1024
     const val MAX_PAGES = 10_000
     const val MAX_SIDE = 1600
-    data class Page(val bitmap: Bitmap, val page: Int, val total: Int, val workerUid: Int, val workerPid: Int)
+    data class Page(val bitmap: Bitmap, val page: Int, val total: Int, val workerUid: Int, val workerPid: Int, val boundaryFlags: Int)
 
     fun read(input: InputStream): ByteArray {
         val output = ByteArrayOutputStream()
