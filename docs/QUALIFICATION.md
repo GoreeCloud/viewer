@@ -24,3 +24,6 @@ Android NDK/JNI/Rust shared core (installed Rust targets are Linux/wasm only), d
 
 ## Alpha.2 follow-up
 This file records the Alpha.1 baseline. See [PDF-PREVIEW.md](PDF-PREVIEW.md) for Alpha.2 source and qualification evidence, including physical Android rendering and Linux offscreen PDF UI checks.
+
+## Alpha.3 follow-up
+See [Alpha.3 isolation and qualification](ALPHA3-ISOLATION.md) for the newest local tests, physical-device upgrade and limitations.

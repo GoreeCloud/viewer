@@ -2,7 +2,7 @@
 
 **Open anything. Read beautifully. Stay in control.**
 
-A native, local-first universal document viewer for Linux and Android under development. The 0.1.0-alpha.2 development candidate provides bounded read-only UTF-8 text preview and trusted PDF page rendering on Linux and Android. Full PDF fidelity, untrusted-document security, Office rendering, annotations, OCR, comparison and optional secure ecosystem integrations remain planned.
+A native, local-first universal document viewer for Linux and Android under development. The 0.1.0-alpha.3 development candidate provides bounded read-only UTF-8 text preview and trusted PDF page rendering on Linux and Android. Full PDF fidelity, untrusted-document security, Office rendering, annotations, OCR, comparison and optional secure ecosystem integrations remain planned.
 
 ## Development candidate
 
@@ -10,9 +10,9 @@ A native, local-first universal document viewer for Linux and Android under deve
 - Android: Kotlin, Jetpack Compose, and the pinned GC UI Material 3 Expressive source adapter; bounded Kotlin decoder until Rust JNI is qualified.
 - Explicit file selection, strict UTF-8, a 2 MiB bound, text selection and exact-text search. Markdown is plain source, not formatted.
 - No document writes, required account, intended telemetry or persistent document library.
-- PDF navigation and display zoom via system Poppler on Linux and platform PdfRenderer on Android. Trusted-document prototype only. Local builds, synthetic physical Android rendering and offscreen Linux UI tests passed; no full visual or production acceptance.
+- PDF navigation, direct page selection and display zoom via namespace-isolated asynchronous Poppler on Linux and platform PdfRenderer on Android. Trusted-document prototype only; Android parser isolation remains unqualified. Local builds, synthetic physical Android rendering and offscreen Linux UI tests passed; no full visual or production acceptance.
 
-See [trusted PDF preview and exact evidence](docs/PDF-PREVIEW.md), [foundation and build instructions](docs/FOUNDATION.md), [qualification evidence](docs/QUALIFICATION.md), and [security boundaries](SECURITY.md). Clone with recursive submodules. No official packages or Stable/Anchor status.
+See [Alpha.3 isolation and qualification](docs/ALPHA3-ISOLATION.md), [trusted PDF preview and exact evidence](docs/PDF-PREVIEW.md), [foundation and build instructions](docs/FOUNDATION.md), [qualification evidence](docs/QUALIFICATION.md), and [security boundaries](SECURITY.md). Clone with recursive submodules. No official packages or Stable/Anchor status.
 
 ## License
 

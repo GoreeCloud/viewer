@@ -47,7 +47,27 @@ ApplicationWindow {
         id: trustDialog; title: "Trusted PDF preview"
         anchors.centerIn: parent; modal: true; standardButtons: Dialog.Open | Dialog.Cancel
         onAccepted: pdfPicker.open()
-        Label { width: Math.min(window.width - 90, 390); wrapMode: Text.WordWrap; text: "Development preview. Only open documents you created or trust. Renderer isolation is not qualified. PDFs up to 16 MiB; encrypted files unsupported." }
+        Label { width: Math.min(window.width - 90, 390); wrapMode: Text.WordWrap; text: "Development preview. Only open documents you created or trust. Linux namespace isolation is enabled, but hostile-document qualification is incomplete. PDFs up to 16 MiB; encrypted files unsupported." }
+    }
+    Dialog {
+        id: pageDialog; title: "Go to page"; anchors.centerIn: parent; modal: true
+        standardButtons: Dialog.Cancel
+        function jump() {
+            if (!jumpField.acceptableInput || pdfPreview.busy || !pdfPreview.ready) return
+            pdfPreview.go(Number(jumpField.text))
+            pdfCanvas.contentY = 0
+            close()
+        }
+        ColumnLayout {
+            Label { text: "Page 1–" + pdfPreview.pages }
+            TextField {
+                id: jumpField; Layout.fillWidth: true; Accessible.name: "Page number"
+                inputMethodHints: Qt.ImhDigitsOnly
+                validator: IntValidator { bottom: 1; top: Math.max(1, pdfPreview.pages) }
+                onAccepted: pageDialog.jump()
+            }
+            RoundedButton { text: "Go"; enabled: jumpField.acceptableInput && pdfPreview.ready && !pdfPreview.busy; onClicked: pageDialog.jump() }
+        }
     }
     Shortcut { sequences: [StandardKey.Open]; onActivated: picker.open() }
     Shortcut { sequences: [StandardKey.Find]; onActivated: query.forceActiveFocus() }
@@ -68,7 +88,7 @@ ApplicationWindow {
                 RoundedButton { text: "Open text"; Accessible.name: "Open local text document"; onClicked: picker.open() }
                 RoundedButton { text: "Open PDF"; Accessible.name: "Open trusted PDF"; onClicked: trustDialog.open() }
                 Label { text: window.pdfMode && pdfPreview.ready ? pdfPreview.name : documentPreview.ready ? documentPreview.name : "Viewer"; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true; color: window.roles.text }
-                RoundedButton { text: "Close"; enabled: documentPreview.ready || pdfPreview.ready; onClicked: { documentPreview.clear(); pdfPreview.clear(); window.pdfMode = false } }
+                RoundedButton { text: "Close"; enabled: documentPreview.ready || pdfPreview.ready || pdfPreview.busy; onClicked: { documentPreview.clear(); pdfPreview.clear(); window.pdfMode = false } }
             }
         }
         Rectangle {
@@ -111,6 +131,7 @@ ApplicationWindow {
                 Label { text: "Read without distractions"; color: window.roles.text; font.pixelSize: 24; font.bold: true; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 Label { text: window.pdfMode ? pdfPreview.status : documentPreview.status; color: window.roles["text-soft"]; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 Label { text: "Text and trusted PDF preview · More formats planned"; color: window.roles["text-soft"]; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                BusyIndicator { running: pdfPreview.busy; visible: running }
                 RoundedButton { text: "Open document"; onClicked: picker.open() }
             }
         }
@@ -134,9 +155,14 @@ ApplicationWindow {
             RowLayout {
                 id: pdfControls; anchors.fill: parent; anchors.margins: 10; spacing: 6
                 visible: window.pdfMode
-                RoundedButton { text: "‹"; Accessible.name: "Previous page"; enabled: pdfPreview.ready && pdfPreview.page > 1; onClicked: { pdfPreview.go(pdfPreview.page - 1); pdfCanvas.contentY = 0 } }
-                Label { text: pdfPreview.ready ? pdfPreview.page + " / " + pdfPreview.pages : "—"; color: window.roles.text }
-                RoundedButton { text: "›"; Accessible.name: "Next page"; enabled: pdfPreview.ready && pdfPreview.page < pdfPreview.pages; onClicked: { pdfPreview.go(pdfPreview.page + 1); pdfCanvas.contentY = 0 } }
+                RoundedButton { text: "‹"; Accessible.name: "Previous page"; enabled: pdfPreview.ready && !pdfPreview.busy && pdfPreview.page > 1; onClicked: { pdfPreview.go(pdfPreview.page - 1); pdfCanvas.contentY = 0 } }
+                RoundedButton {
+                    text: pdfPreview.ready ? pdfPreview.page + " / " + pdfPreview.pages : "—"
+                    Accessible.name: "Go to page"
+                    enabled: pdfPreview.ready && !pdfPreview.busy
+                    onClicked: { jumpField.text = String(pdfPreview.page); pageDialog.open(); jumpField.forceActiveFocus(); jumpField.selectAll() }
+                }
+                RoundedButton { text: "›"; Accessible.name: "Next page"; enabled: pdfPreview.ready && !pdfPreview.busy && pdfPreview.page < pdfPreview.pages; onClicked: { pdfPreview.go(pdfPreview.page + 1); pdfCanvas.contentY = 0 } }
                 Item { Layout.fillWidth: true }
                 RoundedButton { text: "−"; Accessible.name: "Zoom out"; enabled: pdfPreview.ready && window.zoom > 0.75; onClicked: window.zoom = Math.max(0.75, window.zoom - 0.25) }
                 Label { text: Math.round(window.zoom * 100) + "%"; color: window.roles.text }

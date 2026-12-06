@@ -3,3 +3,6 @@ This repository is an early development candidate. Use synthetic/non-sensitive d
 
 ## Trusted PDF candidate
 The PDF feature is for trusted synthetic documents only. Linux resource-limited Poppler subprocess is not a sandbox; Android native PDF parser executes in the app process. No untrusted or confidential documents should be opened. See [PDF preview limitations](docs/PDF-PREVIEW.md).
+
+## Alpha.3 isolation boundary
+Linux now requires Bubblewrap namespace isolation with no unsandboxed fallback; see [qualified scope and limitations](docs/ALPHA3-ISOLATION.md). Android remains in-process. Continue trusted synthetic documents only; no comprehensive hostile-file safety or production signing claim.

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "preview.h"
 #include "pdfpreview.h"
+#include "pdfsandbox.h"
+#include <QEventLoop>
 #include <QImage>
 #include <QQuickWindow>
 #include <QCryptographicHash>
@@ -14,12 +16,28 @@
 #include <QDir>
 #include <unistd.h>
 
+static bool awaitPdf(PdfPreview &pdf) {
+    if (!pdf.busy()) return true;
+    QEventLoop loop;
+    QTimer watchdog;
+    watchdog.setSingleShot(true);
+    QObject::connect(&watchdog, &QTimer::timeout, &loop, &QEventLoop::quit);
+    QObject::connect(&pdf, &PdfPreview::changed, &loop, [&] { if (!pdf.busy()) loop.quit(); });
+    watchdog.start(26000);
+    loop.exec();
+    return !pdf.busy();
+}
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("GoreeCloud Viewer");
     QQuickStyle::setStyle("Basic");
     Preview preview;
     PdfPreview pdf;
+    if (app.arguments().contains("--sandbox-self-test")) {
+        const auto args = app.arguments();
+        const int index = args.indexOf("--sandbox-self-test");
+        return index + 1 < args.size() && PdfSandbox::selfTest(args.at(index + 1)) ? 0 : 50;
+    }
     if (app.arguments().contains("--pdf-self-test")) {
         const auto args = app.arguments();
         const int index = args.indexOf("--pdf-self-test");
@@ -30,6 +48,12 @@ int main(int argc, char **argv) {
         const QByteArray before = QCryptographicHash::hash(f.readAll(), QCryptographicHash::Sha256);
         f.close();
         pdf.open(QUrl::fromLocalFile(path));
+        if (!pdf.busy()) return 34;
+        pdf.clear();
+        QCoreApplication::processEvents();
+        if (pdf.busy() || pdf.ready()) return 35;
+        pdf.open(QUrl::fromLocalFile(path));
+        if (!pdf.busy() || !awaitPdf(pdf)) return 36;
         if (!pdf.ready() || pdf.pages() != 2 || pdf.page() != 1) return 22;
         const QString firstPath = pdf.image().toLocalFile();
         const QImage first(firstPath);
@@ -39,12 +63,14 @@ int main(int argc, char **argv) {
         pdf.go(0); pdf.go(3);
         if (pdf.page() != 1) return 25;
         pdf.go(2);
+        if (!pdf.busy() || !awaitPdf(pdf)) return 37;
         const QString secondPath = pdf.image().toLocalFile();
         const QImage second(secondPath);
         if (pdf.page() != 2 || second.isNull() || QFile::exists(firstPath)) return 26;
         const QColor blue = second.pixelColor(second.width()/2, second.height()/2);
         if (blue.blue() < 240 || blue.red() > 15) return 27;
         pdf.go(1);
+        if (!awaitPdf(pdf)) return 38;
         if (pdf.page() != 1) return 28;
         pdf.clear();
         if (pdf.ready() || QFile::exists(secondPath)) return 29;
@@ -54,6 +80,7 @@ int main(int argc, char **argv) {
         QFile bad(badDir.filePath("bad.pdf"));
         if (!bad.open(QIODevice::WriteOnly) || bad.write("%PDF-bad") != 8) return 31;
         bad.close(); pdf.open(QUrl::fromLocalFile(bad.fileName()));
+        if (!awaitPdf(pdf)) return 39;
         if (pdf.ready()) return 32;
         if (!f.open(QIODevice::ReadOnly) || QCryptographicHash::hash(f.readAll(), QCryptographicHash::Sha256) != before) return 33;
         return 0;
@@ -90,7 +117,7 @@ int main(int argc, char **argv) {
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         if (!window) return 41;
         pdf.open(QUrl::fromLocalFile(args.at(index + 1)));
-        if (!pdf.ready() || !window->setProperty("pdfMode", true)) return 42;
+        if (!awaitPdf(pdf) || !pdf.ready() || !window->setProperty("pdfMode", true)) return 42;
         QTimer::singleShot(600, &app, [&app, window] {
             const QImage shot = window->grabWindow();
             if (shot.isNull()) { app.exit(43); return; }

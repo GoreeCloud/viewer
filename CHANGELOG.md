@@ -14,3 +14,10 @@
 - Real synthetic two-page rendering, Linux composed UI smoke and Android physical-device instrumentation passed.
 - Debug-signed Android candidate installed for development; temporary test package removed. No official release.
 - Trusted PDF only; parser isolation and broader format/security acceptance remain open.
+
+## 0.1.0-alpha.3 — development candidate (2026-12-06)
+
+- Fail-closed Linux Bubblewrap namespace isolation and asynchronous PDF subprocess lifecycle.
+- Direct page-number selection on both native platforms.
+- Linux namespace, renderer and composed UI tests passed; Android unit/build and physical renderer regression passed, matching debug-signed app upgraded in place.
+- Android parser isolation, hostile-file and full visual/device UI acceptance remain open. No official release.

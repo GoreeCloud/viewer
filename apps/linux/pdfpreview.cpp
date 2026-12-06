@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "pdfpreview.h"
+#include "pdfsandbox.h"
 #include <QFile>
 #include <QFileInfo>
-#include <QProcess>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QImageReader>
@@ -16,30 +16,58 @@ namespace {
 constexpr qint64 maxBytes = 16 * 1024 * 1024;
 constexpr int maxPages = 10000, maxSide = 1600;
 struct Fd { int value; ~Fd() { if (value >= 0) ::close(value); } };
-// Absolute executable paths, fixed arguments, bounded disk output and CPU/address space.
-// The child still has the user's filesystem/network permissions; not a sandbox.
-bool run(const QString &program, const QStringList &arguments, const QString &dir, const QString &output, int timeout) {
-    QProcess p;
-    QProcessEnvironment env;
-    env.insert("PATH", "/usr/bin:/bin"); env.insert("LC_ALL", "C");
-    env.insert("HOME", dir); env.insert("XDG_CACHE_HOME", dir); env.insert("TMPDIR", dir);
-    p.setProcessEnvironment(env); p.setWorkingDirectory(dir);
-    p.setStandardInputFile(QProcess::nullDevice());
-    p.setStandardErrorFile(QProcess::nullDevice());
-    p.setStandardOutputFile(output);
-    p.start("/usr/bin/prlimit", QStringList{"--as=805306368", "--cpu=8", "--fsize=16777216", "--core=0", "--nofile=64", "--", program} + arguments);
-    if (!p.waitForStarted(1500)) return false;
-    if (!p.waitForFinished(timeout)) { p.kill(); p.waitForFinished(1500); return false; }
-    return p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
 }
+PdfPreview::PdfPreview(QObject *parent) : QObject(parent) {
+    timer_.setSingleShot(true);
+    connect(&timer_, &QTimer::timeout, this, [this] {
+        if (job_) { timedOut_ = true; job_->kill(); }
+    });
 }
-PdfPreview::PdfPreview(QObject *parent) : QObject(parent) {}
-PdfPreview::~PdfPreview() = default;
+PdfPreview::~PdfPreview() { stop(); }
+void PdfPreview::stop() {
+    timer_.stop();
+    if (!job_) return;
+    auto *old = job_;
+    job_ = nullptr;
+    old->disconnect(this);
+    if (old->state() != QProcess::NotRunning) { old->kill(); old->waitForFinished(1500); }
+    // Keep the process owned until Qt destroys it. No completion can publish after close.
+    delete old;
+}
 void PdfPreview::fail(const QString &message) {
-    image_.clear(); name_.clear(); pages_ = 0; page_ = 0; directory_.reset();
+    stop(); image_.clear(); name_.clear(); pages_ = 0; page_ = 0; directory_.reset();
     status_ = message; emit changed();
 }
 void PdfPreview::clear() { fail("Select a trusted PDF."); }
+void PdfPreview::start(const QString &program, const QStringList &args, const QString &output,
+                       int timeout, std::function<void(bool)> done) {
+    Q_ASSERT(!job_ && directory_);
+    auto *p = new QProcess(this);
+    job_ = p; timedOut_ = false;
+    p->setProcessEnvironment(QProcessEnvironment());
+    p->setWorkingDirectory(directory_->path());
+    p->setStandardInputFile(QProcess::nullDevice());
+    p->setStandardErrorFile(QProcess::nullDevice());
+    p->setStandardOutputFile(output);
+    const auto complete = [this, p, done](bool ok) {
+        if (job_ != p) return;
+        timer_.stop();
+        job_ = nullptr;
+        p->disconnect(this); p->deleteLater();
+        done(ok && !timedOut_);
+    };
+    connect(p, &QProcess::finished, this, [complete](int code, QProcess::ExitStatus status) {
+        complete(code == 0 && status == QProcess::NormalExit);
+    });
+    connect(p, &QProcess::errorOccurred, this, [complete](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) complete(false);
+    });
+    const auto sandbox = PdfSandbox::arguments(directory_->filePath("document.pdf")) +
+        QStringList{"/usr/bin/prlimit"} + PdfSandbox::limits() + QStringList{program} + args;
+    timer_.start(timeout);
+    p->start("/usr/bin/bwrap", sandbox);
+    emit changed();
+}
 void PdfPreview::open(const QUrl &url) {
     clear();
     if (!url.isLocalFile() || !url.host().isEmpty() || url.hasQuery() || url.hasFragment()) { fail("Only selected local files are supported."); return; }
@@ -67,33 +95,42 @@ void PdfPreview::open(const QUrl &url) {
     }
     const bool flushed = snapshot.flush(); snapshot.close();
     if (!flushed || header != "%PDF-") { fail("Not a supported PDF header."); return; }
-    const QString infoPath = directory_->filePath("info.txt");
-    if (!run("/usr/bin/pdfinfo", {path}, directory_->path(), infoPath, 10000)) { fail("PDF information unavailable. Encrypted or malformed documents are unsupported."); return; }
-    QFile info(infoPath);
-    if (!info.open(QIODevice::ReadOnly) || info.size() > 65536) { fail("PDF metadata exceeded preview bounds."); return; }
-    const QString text = QString::fromLatin1(info.readAll()); info.close(); QFile::remove(infoPath);
-    const auto match = QRegularExpression("(?m)^Pages:[ \\t]+([0-9]{1,5})[ \\t]*$").match(text);
-    const auto encrypted = QRegularExpression("(?m)^Encrypted:[ \\t]+no[ \\t]*$").match(text);
-    if (!match.hasMatch() || !encrypted.hasMatch()) { fail("Encrypted or unsupported PDF."); return; }
-    pages_ = match.captured(1).toInt();
-    if (pages_ < 1 || pages_ > maxPages) { fail("PDF exceeds the 10,000-page preview bound."); return; }
     name_ = QFileInfo(source).fileName();
-    if (!render(1)) fail("Could not render first PDF page.");
+    status_ = "Inspecting PDF in isolated renderer…";
+    const QString infoPath = directory_->filePath("info.txt");
+    start("/usr/bin/pdfinfo", {"/document.pdf"}, infoPath, 10000, [this, infoPath](bool ok) {
+        if (!ok) { fail("PDF inspection failed or sandbox unavailable. No unsafe fallback."); return; }
+        QFile info(infoPath);
+        if (!info.open(QIODevice::ReadOnly) || info.size() > 65536) { fail("PDF metadata exceeded preview bounds."); return; }
+        const QString text = QString::fromLatin1(info.readAll()); info.close(); QFile::remove(infoPath);
+        const auto match = QRegularExpression("(?m)^Pages:[ \\t]+([0-9]{1,5})[ \\t]*$").match(text);
+        const auto encrypted = QRegularExpression("(?m)^Encrypted:[ \\t]+no[ \\t]*$").match(text);
+        if (!match.hasMatch() || !encrypted.hasMatch()) { fail("Encrypted or unsupported PDF."); return; }
+        pages_ = match.captured(1).toInt();
+        if (pages_ < 1 || pages_ > maxPages) { fail("PDF exceeds the 10,000-page preview bound."); return; }
+        render(1);
+    });
 }
-bool PdfPreview::render(int target) {
-    if (!directory_ || target < 1 || target > pages_) return false;
-    const QString stem = directory_->filePath(QStringLiteral("page-%1").arg(++serial_));
+void PdfPreview::render(int target) {
+    if (!directory_ || busy() || target < 1 || target > pages_) return;
+    const QString output = directory_->filePath(QStringLiteral("page-%1.png").arg(++serial_));
     const QString n = QString::number(target);
-    const QString output = stem + ".png";
-    if (!run("/usr/bin/pdftoppm", {"-f", n, "-l", n, "-singlefile", "-scale-to", QString::number(maxSide), "-png", directory_->filePath("document.pdf"), stem}, directory_->path(), QProcess::nullDevice(), 12000)) { QFile::remove(output); return false; }
-    QImageReader reader(output, "png");
-    const QSize size = reader.size();
-    if (!size.isValid() || size.width() > maxSide || size.height() > maxSide || QFileInfo(output).size() > maxBytes || reader.read().isNull()) { QFile::remove(output); return false; }
-    const QString old = image_.toLocalFile(); image_ = QUrl::fromLocalFile(output); page_ = target;
-    status_ = QStringLiteral("Read only · Page %1 of %2").arg(page_).arg(pages_);
-    emit changed(); if (!old.isEmpty()) QFile::remove(old); return true;
+    status_ = QStringLiteral("Rendering page %1…").arg(target);
+    start("/usr/bin/pdftoppm", {"-f", n, "-l", n, "-singlefile", "-scale-to", QString::number(maxSide), "-png", "/document.pdf"}, output, 12000,
+        [this, output, target](bool ok) {
+        QImageReader reader(output, "png");
+        const QSize size = ok ? reader.size() : QSize();
+        if (!ok || !size.isValid() || size.width() > maxSide || size.height() > maxSide || QFileInfo(output).size() > maxBytes || reader.read().isNull()) {
+            QFile::remove(output);
+            if (!ready()) { fail("Could not render PDF or sandbox unavailable. No unsafe fallback."); return; }
+            status_ = "Page render failed; previous page retained."; emit changed(); return;
+        }
+        const QString old = image_.toLocalFile(); image_ = QUrl::fromLocalFile(output); page_ = target;
+        status_ = QStringLiteral("Read only · Page %1 of %2").arg(page_).arg(pages_);
+        emit changed(); if (!old.isEmpty()) QFile::remove(old);
+    });
 }
 void PdfPreview::go(int target) {
-    if (!ready() || target == page_ || target < 1 || target > pages_) return;
-    if (!render(target)) { status_ = "Page render failed; previous page retained."; emit changed(); }
+    if (busy() || !ready() || target == page_ || target < 1 || target > pages_) return;
+    render(target);
 }

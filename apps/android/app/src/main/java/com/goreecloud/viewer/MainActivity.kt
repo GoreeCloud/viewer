@@ -15,6 +15,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -49,8 +51,10 @@ private fun Reader() {
     var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
     var zoom by remember { mutableStateOf(1f) }
     var trustDialog by remember { mutableStateOf(false) }
+    var pageDialog by remember { mutableStateOf(false) }
+    var pageInput by remember { mutableStateOf("") }
     fun clearDocument() {
-        content = null; pdf = null; pdfBytes = null; query = ""; zoom = 1f
+        content = null; pdf = null; pdfBytes = null; query = ""; zoom = 1f; pageDialog = false; pageInput = ""
         status = "Open a local text document or trusted PDF."
     }
     fun goTo(index: Int) {
@@ -113,6 +117,27 @@ private fun Reader() {
     }
     val text = content
     val pdfPage = pdf
+    if (pageDialog && pdfPage != null) {
+        val target = PdfPreview.pageIndex(pageInput, pdfPage.total)
+        AlertDialog(
+            onDismissRequest = { pageDialog = false },
+            title = { Text("Go to page") },
+            text = {
+                OutlinedTextField(
+                    value = pageInput,
+                    onValueChange = { if (it.length <= 5 && it.all { c -> c in '0'..'9' }) pageInput = it },
+                    singleLine = true,
+                    label = { Text("Page 1–${pdfPage.total}") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = pageInput.isNotEmpty() && target == null
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { if (target != null) { pageDialog = false; goTo(target) } }, enabled = target != null && !loading) { Text("Go") }
+            },
+            dismissButton = { TextButton(onClick = { pageDialog = false }) { Text("Cancel") } }
+        )
+    }
     val match = if (text != null && query.isNotEmpty()) text.indexOf(query) else -1
     val highlight = MaterialTheme.colorScheme.primaryContainer
     val annotated = remember(text, query, match, highlight) {
@@ -160,7 +185,7 @@ private fun Reader() {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         OutlinedButton(onClick = { goTo(pdfPage.page - 1) }, enabled = !loading && pdfPage.page > 0) { Text("Previous") }
-                        Text("${pdfPage.page + 1} / ${pdfPage.total}", modifier = Modifier.padding(top = 12.dp))
+                        TextButton(onClick = { pageInput = (pdfPage.page + 1).toString(); pageDialog = true }, enabled = !loading) { Text("${pdfPage.page + 1} / ${pdfPage.total}") }
                         OutlinedButton(onClick = { goTo(pdfPage.page + 1) }, enabled = !loading && pdfPage.page + 1 < pdfPage.total) { Text("Next") }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

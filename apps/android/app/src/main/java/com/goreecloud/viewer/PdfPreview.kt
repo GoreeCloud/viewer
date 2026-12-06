@@ -37,6 +37,11 @@ internal object PdfPreview {
         }
     }
 
+    fun pageIndex(input: String, total: Int): Int? {
+        if (total !in 1..MAX_PAGES || input.length !in 1..5 || input.any { it !in '0'..'9' }) return null
+        return input.toIntOrNull()?.takeIf { it in 1..total }?.minus(1)
+    }
+
     fun dimensions(width: Int, height: Int): Pair<Int, Int> {
         require(width > 0 && height > 0) { "Invalid PDF page dimensions." }
         val scale = MAX_SIDE.toDouble() / maxOf(width, height)

@@ -4,10 +4,14 @@
 #include <QUrl>
 #include <QString>
 #include <QTemporaryDir>
+#include <QProcess>
+#include <QTimer>
+#include <functional>
 #include <memory>
 class PdfPreview final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
+    Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(int page READ page NOTIFY changed)
     Q_PROPERTY(int pages READ pages NOTIFY changed)
     Q_PROPERTY(QUrl image READ image NOTIFY changed)
@@ -17,6 +21,7 @@ public:
     explicit PdfPreview(QObject *parent = nullptr);
     ~PdfPreview() override;
     bool ready() const { return !image_.isEmpty(); }
+    bool busy() const { return job_ != nullptr; }
     int page() const { return page_; }
     int pages() const { return pages_; }
     QUrl image() const { return image_; }
@@ -29,9 +34,15 @@ signals:
     void changed();
 private:
     std::unique_ptr<QTemporaryDir> directory_;
+    QProcess *job_ = nullptr;
+    QTimer timer_;
+    bool timedOut_ = false;
     int pages_ = 0, page_ = 0, serial_ = 0;
     QUrl image_;
     QString name_, status_ = "Select a trusted PDF.";
     void fail(const QString &message);
-    bool render(int page);
+    void stop();
+    void start(const QString &program, const QStringList &args, const QString &output, int timeout,
+               std::function<void(bool)> done);
+    void render(int page);
 };

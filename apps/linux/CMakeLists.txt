@@ -11,7 +11,7 @@ add_custom_command(OUTPUT "${RUST_TARGET}/debug/libviewer_core.a"
   DEPENDS "${ROOT}/core/src/lib.rs" "${ROOT}/core/Cargo.toml" "${ROOT}/Cargo.toml" "${ROOT}/Cargo.lock"
   VERBATIM)
 add_custom_target(viewer_rust DEPENDS "${RUST_TARGET}/debug/libviewer_core.a")
-qt_add_executable(viewer main.cpp preview.cpp preview.h pdfpreview.cpp pdfpreview.h)
+qt_add_executable(viewer main.cpp preview.cpp preview.h pdfpreview.cpp pdfpreview.h pdfsandbox.cpp pdfsandbox.h)
 add_dependencies(viewer viewer_rust)
 target_include_directories(viewer PRIVATE "${ROOT}/core/include")
 target_link_libraries(viewer PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::QuickDialogs2 "${RUST_TARGET}/debug/libviewer_core.a" dl pthread m)
@@ -26,5 +26,6 @@ add_test(NAME pdf_fixture COMMAND "${Python3_EXECUTABLE}" "${ROOT}/tests/pdf_fix
 add_test(NAME pdf_preview COMMAND viewer --pdf-self-test "${CMAKE_CURRENT_BINARY_DIR}/synthetic.pdf")
 set_tests_properties(pdf_fixture PROPERTIES FIXTURES_SETUP pdf_data)
 add_test(NAME pdf_ui_smoke COMMAND viewer --pdf-ui-smoke "${CMAKE_CURRENT_BINARY_DIR}/synthetic.pdf")
-set_tests_properties(pdf_preview pdf_ui_smoke PROPERTIES FIXTURES_REQUIRED pdf_data ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+add_test(NAME pdf_sandbox COMMAND viewer --sandbox-self-test "${CMAKE_CURRENT_BINARY_DIR}/synthetic.pdf")
+set_tests_properties(pdf_preview pdf_ui_smoke pdf_sandbox PROPERTIES FIXTURES_REQUIRED pdf_data ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 set_tests_properties(native_preview qml_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
