@@ -6,6 +6,7 @@
 #include <QTemporaryDir>
 #include <QProcess>
 #include <QTimer>
+#include <QVariantList>
 #include <functional>
 #include <memory>
 class PdfPreview final : public QObject {
@@ -17,6 +18,9 @@ class PdfPreview final : public QObject {
     Q_PROPERTY(QUrl image READ image NOTIFY changed)
     Q_PROPERTY(QString name READ name NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
+    Q_PROPERTY(QVariantList thumbnails READ thumbnails NOTIFY changed)
+    Q_PROPERTY(int thumbnailStart READ thumbnailStart NOTIFY changed)
+    Q_PROPERTY(bool thumbnailLoading READ thumbnailLoading NOTIFY changed)
 public:
     explicit PdfPreview(QObject *parent = nullptr);
     ~PdfPreview() override;
@@ -27,6 +31,11 @@ public:
     QUrl image() const { return image_; }
     QString name() const { return name_; }
     QString status() const { return status_; }
+    QVariantList thumbnails() const { return thumbnails_; }
+    int thumbnailStart() const { return thumbnailStart_; }
+    bool thumbnailLoading() const { return thumbnailLoading_; }
+    Q_INVOKABLE void loadThumbnails(int anchor);
+    Q_INVOKABLE void clearThumbnails();
     Q_INVOKABLE void open(const QUrl &url);
     Q_INVOKABLE void go(int page);
     Q_INVOKABLE void clear();
@@ -39,6 +48,12 @@ private:
     bool timedOut_ = false;
     int pages_ = 0, page_ = 0, serial_ = 0;
     QUrl image_;
+    QVariantList thumbnails_;
+    int thumbnailStart_ = 0;
+    bool thumbnailLoading_ = false;
+    QString thumbnailOutput_;
+    void renderThumbnail(int offset);
+    void resetThumbnails();
     QString name_, status_ = "Select a trusted PDF.";
     void fail(const QString &message);
     void stop();

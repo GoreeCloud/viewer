@@ -12,6 +12,14 @@ internal object PdfPreview {
     const val MAX_BYTES = 16 * 1024 * 1024
     const val MAX_PAGES = 10_000
     const val MAX_SIDE = 1600
+    const val THUMB_SIDE = 240
+    const val GROUP_SIZE = 5
+    fun validSide(side: Int) = side == MAX_SIDE || side == THUMB_SIDE
+    fun pageGroup(anchor: Int, total: Int): IntRange {
+        require(total in 1..MAX_PAGES && anchor in 0 until total)
+        val first = anchor / GROUP_SIZE * GROUP_SIZE
+        return first until minOf(total, first + GROUP_SIZE)
+    }
     data class Page(val bitmap: Bitmap, val page: Int, val total: Int, val workerUid: Int, val workerPid: Int, val boundaryFlags: Int)
 
     fun read(input: InputStream): ByteArray {
@@ -38,13 +46,14 @@ internal object PdfPreview {
         return input.toIntOrNull()?.takeIf { it in 1..total }?.minus(1)
     }
 
-    fun dimensions(width: Int, height: Int): Pair<Int, Int> {
+    fun dimensions(width: Int, height: Int, side: Int = MAX_SIDE): Pair<Int, Int> {
+        require(validSide(side))
         require(width > 0 && height > 0) { "Invalid PDF page dimensions." }
-        val scale = MAX_SIDE.toDouble() / maxOf(width, height)
-        return (width * scale).roundToInt().coerceIn(1, MAX_SIDE) to
-            (height * scale).roundToInt().coerceIn(1, MAX_SIDE)
+        val scale = side.toDouble() / maxOf(width, height)
+        return (width * scale).roundToInt().coerceIn(1, side) to
+            (height * scale).roundToInt().coerceIn(1, side)
     }
 
     /** Caller runs on IO; there is no in-process parser fallback. */
-    fun render(context: Context, bytes: ByteArray, index: Int): Page = IsolatedPdfClient.render(context, bytes, index)
+    fun render(context: Context, bytes: ByteArray, index: Int, side: Int = MAX_SIDE): Page = IsolatedPdfClient.render(context, bytes, index, side)
 }

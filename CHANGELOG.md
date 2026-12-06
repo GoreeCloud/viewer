@@ -35,3 +35,10 @@
 - Versioned boundary flags, nonblocking bounded pipe reader and cancelable PDF jobs.
 - Physical pipe-fault and repeated real render recovery tests passed after correcting initial directory probe; matching debug-signed Android upgraded in place.
 - No comprehensive hostile-file, forced native worker death or release acceptance.
+
+## 0.1.0-alpha.6 — development candidate (2026-12-06)
+
+- Collapsible Linux page preview rail, grouped Android page selector and fit-page reset.
+- Bounded 240 px thumbnails via existing isolated renderers and GVP6 dimension-profile validation.
+- Linux composed UI and thumbnail tests passed; Android 11 JVM tests and physical full-page/thumbnail regression passed; in-place debug upgrade.
+- No official release or full interactive/visual acceptance.

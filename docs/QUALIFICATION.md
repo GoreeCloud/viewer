@@ -33,3 +33,6 @@ See [Alpha.4 Android isolation and qualification](ALPHA4-ANDROID-ISOLATION.md) f
 
 ## Alpha.5 follow-up
 See [Alpha.5 renderer resilience and qualification](ALPHA5-RENDERER-RESILIENCE.md) for current verification.
+
+## Alpha.6 follow-up
+See [Alpha.6 page navigation qualification](ALPHA6-PAGE-NAVIGATION.md) for current local and physical evidence.

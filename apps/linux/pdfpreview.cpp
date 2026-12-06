@@ -12,6 +12,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <cerrno>
+#include <utility>
+#include <QVariantMap>
 namespace {
 constexpr qint64 maxBytes = 16 * 1024 * 1024;
 constexpr int maxPages = 10000, maxSide = 1600;
@@ -35,7 +37,7 @@ void PdfPreview::stop() {
     delete old;
 }
 void PdfPreview::fail(const QString &message) {
-    stop(); image_.clear(); name_.clear(); pages_ = 0; page_ = 0; directory_.reset();
+    stop(); resetThumbnails(); image_.clear(); name_.clear(); pages_ = 0; page_ = 0; directory_.reset();
     status_ = message; emit changed();
 }
 void PdfPreview::clear() { fail("Select a trusted PDF."); }
@@ -133,4 +135,57 @@ void PdfPreview::render(int target) {
 void PdfPreview::go(int target) {
     if (busy() || !ready() || target == page_ || target < 1 || target > pages_) return;
     render(target);
+}
+
+// A user-requested group of at most five small pages. Never parse a PDF in the UI process.
+void PdfPreview::resetThumbnails() {
+    if (!thumbnailOutput_.isEmpty()) QFile::remove(thumbnailOutput_);
+    thumbnailOutput_.clear();
+    for (const QVariant &entry : std::as_const(thumbnails_)) {
+        const QUrl url = entry.toMap().value("image").toUrl();
+        if (url.isLocalFile()) QFile::remove(url.toLocalFile());
+    }
+    thumbnails_.clear(); thumbnailStart_ = 0; thumbnailLoading_ = false;
+}
+void PdfPreview::clearThumbnails() {
+    if (thumbnailLoading_) stop();
+    resetThumbnails();
+    if (ready() && !busy()) status_ = QStringLiteral("Read only · Page %1 of %2").arg(page_).arg(pages_);
+    emit changed();
+}
+void PdfPreview::loadThumbnails(int anchor) {
+    if (!ready() || busy() || anchor < 1 || anchor > pages_) return;
+    resetThumbnails();
+    thumbnailStart_ = ((anchor - 1) / 5) * 5 + 1;
+    for (int n = thumbnailStart_; n <= qMin(pages_, thumbnailStart_ + 4); ++n)
+        thumbnails_.append(QVariantMap{{"page", n}, {"image", QUrl()}, {"failed", false}});
+    thumbnailLoading_ = true;
+    renderThumbnail(0);
+}
+void PdfPreview::renderThumbnail(int offset) {
+    if (offset >= thumbnails_.size()) {
+        thumbnailLoading_ = false;
+        status_ = QStringLiteral("Read only · Page %1 of %2").arg(page_).arg(pages_);
+        emit changed(); return;
+    }
+    auto entry = thumbnails_.at(offset).toMap();
+    const int target = entry.value("page").toInt();
+    const QString n = QString::number(target);
+    const QString output = directory_->filePath(QStringLiteral("thumb-%1-%2.png").arg(++serial_).arg(target));
+    thumbnailOutput_ = output;
+    status_ = QStringLiteral("Loading page previews · %1/%2").arg(offset + 1).arg(thumbnails_.size());
+    start("/usr/bin/pdftoppm", {"-f", n, "-l", n, "-singlefile", "-scale-to", "240", "-png", "/document.pdf"}, output, 12000,
+        [this, output, entry, offset](bool ok) mutable {
+            thumbnailOutput_.clear();
+            QImageReader reader(output, "png");
+            const QSize size = ok ? reader.size() : QSize();
+            if (ok && size.isValid() && size.width() <= 240 && size.height() <= 240 &&
+                QFileInfo(output).size() <= 262144 && !reader.read().isNull()) {
+                entry["image"] = QUrl::fromLocalFile(output);
+            } else {
+                QFile::remove(output); entry["failed"] = true;
+            }
+            thumbnails_[offset] = entry;
+            renderThumbnail(offset + 1);
+        });
 }

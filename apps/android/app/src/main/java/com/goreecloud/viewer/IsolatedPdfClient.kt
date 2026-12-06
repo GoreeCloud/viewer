@@ -23,9 +23,10 @@ internal object IsolatedPdfClient {
     private const val BIND_MS = 5000L
     private const val RENDER_MS = 15000L
 
-    fun render(context: Context, bytes: ByteArray, index: Int): PdfPreview.Page {
+    fun render(context: Context, bytes: ByteArray, index: Int, side: Int): PdfPreview.Page {
         check(Looper.myLooper() != Looper.getMainLooper())
         PdfPreview.validate(bytes)
+        require(PdfPreview.validSide(side))
         require(index in 0 until PdfPreview.MAX_PAGES)
         check(active.compareAndSet(false, true)) { "Renderer busy." }
         try {
@@ -35,13 +36,13 @@ internal object IsolatedPdfClient {
                 file.outputStream().use { it.write(bytes) }
                 ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { input ->
                     check(file.delete()) { "Could not unlink PDF snapshot." }
-                    return transact(app, input, index)
+                    return transact(app, input, index, side)
                 }
             } finally { if (file.exists()) file.delete() }
         } finally { active.set(false) }
     }
 
-    private fun transact(app: Context, input: ParcelFileDescriptor, index: Int): PdfPreview.Page {
+    private fun transact(app: Context, input: ParcelFileDescriptor, index: Int, side: Int): PdfPreview.Page {
         val latch = CountDownLatch(1)
         val endpoint = AtomicReference<IBinder?>()
         val connection = object : ServiceConnection {
@@ -59,7 +60,7 @@ internal object IsolatedPdfClient {
             val pipe = ParcelFileDescriptor.createPipe()
             pipe[0].use { read ->
                 pipe[1].use { write ->
-                    val message = Message.obtain(null, PdfProtocol.RENDER, index, 0)
+                    val message = Message.obtain(null, PdfProtocol.RENDER, index, side)
                     val privateDir = app.applicationInfo.dataDir
                     check(File(privateDir).isDirectory)
                     message.data = Bundle().apply {
@@ -69,7 +70,7 @@ internal object IsolatedPdfClient {
                     }
                     Messenger(binder).send(message)
                 }
-                return PdfPipeReader.readFrame(read.fileDescriptor, index, RENDER_MS)
+                return PdfPipeReader.readFrame(read.fileDescriptor, index, RENDER_MS, side)
             }
         } finally { app.unbindService(connection) }
     }

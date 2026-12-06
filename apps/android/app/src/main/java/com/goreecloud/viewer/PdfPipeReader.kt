@@ -13,7 +13,7 @@ import java.nio.ByteBuffer
 
 /** Untrusted worker output is never decoded as an image format or allocated before header validation. */
 internal object PdfPipeReader {
-    fun readFrame(fd: FileDescriptor, index: Int, timeoutMs: Long): PdfPreview.Page {
+    fun readFrame(fd: FileDescriptor, index: Int, timeoutMs: Long, side: Int = PdfPreview.MAX_SIDE): PdfPreview.Page {
         require(timeoutMs in 1L..15000L)
         val flags = Os.fcntlInt(fd, OsConstants.F_GETFL, 0)
         Os.fcntlInt(fd, OsConstants.F_SETFL, flags or OsConstants.O_NONBLOCK)
@@ -22,7 +22,7 @@ internal object PdfPipeReader {
         readExactly(fd, header, deadline)
         val fields = IntArray(8)
         ByteBuffer.wrap(header).asIntBuffer().get(fields)
-        val h = PdfProtocol.validate(fields, index, Process.myUid(), Process.myPid())
+        val h = PdfProtocol.validate(fields, index, Process.myUid(), Process.myPid(), side)
         val bitmap = Bitmap.createBitmap(h.width, h.height, Bitmap.Config.ARGB_8888)
         try {
             val rowBytes = ByteArray(h.rowBytes)

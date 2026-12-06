@@ -9,6 +9,7 @@ ApplicationWindow {
     title: pdfMode && pdfPreview.ready ? pdfPreview.name + " — Viewer" : documentPreview.ready ? documentPreview.name + " — Viewer" : "GoreeCloud Viewer"
     property bool pdfMode: false
     property real zoom: 1.0
+    property bool pagesOpen: false
     property bool dark: Application.styleHints.colorScheme === Qt.Dark
     property var roles: documentPreview.palette[dark ? "dark" : "light"]
     color: roles.canvas
@@ -36,12 +37,12 @@ ApplicationWindow {
     FileDialog {
         id: picker; title: "Open document"; fileMode: FileDialog.OpenFile
         nameFilters: ["Text documents (*.txt *.md *.markdown *.log)", "All files (*)"]
-        onAccepted: { window.pdfMode = false; pdfPreview.clear(); documentPreview.open(selectedFile) }
+        onAccepted: { window.pagesOpen = false; window.pdfMode = false; pdfPreview.clear(); documentPreview.open(selectedFile) }
     }
     FileDialog {
         id: pdfPicker; title: "Open trusted PDF"; fileMode: FileDialog.OpenFile
         nameFilters: ["PDF documents (*.pdf)"]
-        onAccepted: { documentPreview.clear(); window.pdfMode = true; window.zoom = 1.0; pdfPreview.open(selectedFile) }
+        onAccepted: { documentPreview.clear(); window.pagesOpen = false; window.pdfMode = true; window.zoom = 1.0; pdfPreview.open(selectedFile) }
     }
     Dialog {
         id: trustDialog; title: "Trusted PDF preview"
@@ -88,7 +89,7 @@ ApplicationWindow {
                 RoundedButton { text: "Open text"; Accessible.name: "Open local text document"; onClicked: picker.open() }
                 RoundedButton { text: "Open PDF"; Accessible.name: "Open trusted PDF"; onClicked: trustDialog.open() }
                 Label { text: window.pdfMode && pdfPreview.ready ? pdfPreview.name : documentPreview.ready ? documentPreview.name : "Viewer"; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true; color: window.roles.text }
-                RoundedButton { text: "Close"; enabled: documentPreview.ready || pdfPreview.ready || pdfPreview.busy; onClicked: { documentPreview.clear(); pdfPreview.clear(); window.pdfMode = false } }
+                RoundedButton { text: "Close"; enabled: documentPreview.ready || pdfPreview.ready || pdfPreview.busy; onClicked: { documentPreview.clear(); pdfPreview.clear(); window.pagesOpen = false; window.pdfMode = false } }
             }
         }
         Rectangle {
@@ -105,9 +106,69 @@ ApplicationWindow {
                     background: null
                 }
             }
+            Rectangle {
+                id: pageRail
+                objectName: "pageRail"
+                visible: window.pagesOpen && window.pdfMode && pdfPreview.ready
+                anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                anchors.margins: 8; width: window.width < 560 ? 108 : 158
+                radius: 14; color: window.roles["surface-tonal"]
+                ColumnLayout {
+                    anchors.fill: parent; anchors.margins: 8; spacing: 5
+                    Label { text: "Pages"; font.bold: true; color: window.roles.text }
+                    Label {
+                        text: pdfPreview.thumbnailStart > 0 ? pdfPreview.thumbnailStart + "–" + Math.min(pdfPreview.pages, pdfPreview.thumbnailStart + 4) : "—"
+                        color: window.roles["text-soft"]
+                    }
+                    ListView {
+                        id: thumbList
+                        objectName: "thumbList"
+                        Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                        spacing: 6; model: pdfPreview.thumbnails
+                        delegate: RoundedButton {
+                            required property var modelData
+                            width: thumbList.width; height: 112
+                            enabled: !pdfPreview.busy
+                            Accessible.name: "Go to page " + modelData.page
+                            checked: pdfPreview.page === modelData.page
+                            onClicked: { pdfPreview.go(modelData.page); pdfCanvas.contentY = 0 }
+                            contentItem: ColumnLayout {
+                                spacing: 3
+                                Image {
+                                    Layout.fillWidth: true; Layout.fillHeight: true
+                                    source: modelData.image; cache: false; fillMode: Image.PreserveAspectFit
+                                    visible: source.toString().length > 0
+                                }
+                                Label {
+                                    visible: modelData.image.toString().length === 0
+                                    text: modelData.failed ? "Unavailable" : "Loading…"
+                                    font.pixelSize: 10; Layout.alignment: Qt.AlignHCenter
+                                }
+                                Label {
+                                    text: (pdfPreview.page === modelData.page ? "• " : "") + "Page " + modelData.page
+                                    color: window.roles.text; Layout.alignment: Qt.AlignHCenter
+                                }
+                            }
+                        }
+                        ScrollBar.vertical: ScrollBar {}
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        RoundedButton { text: "‹"; Layout.fillWidth: true; Accessible.name: "Previous page group"; enabled: !pdfPreview.busy && pdfPreview.thumbnailStart > 1; onClicked: pdfPreview.loadThumbnails(pdfPreview.thumbnailStart - 1) }
+                        RoundedButton { text: "›"; Layout.fillWidth: true; Accessible.name: "Next page group"; enabled: !pdfPreview.busy && pdfPreview.thumbnailStart > 0 && pdfPreview.thumbnailStart + 5 <= pdfPreview.pages; onClicked: pdfPreview.loadThumbnails(pdfPreview.thumbnailStart + 5) }
+                    }
+                    RoundedButton {
+                        text: "Current"; Layout.fillWidth: true
+                        Accessible.name: "Show previews around current page"
+                        enabled: !pdfPreview.busy; onClicked: pdfPreview.loadThumbnails(pdfPreview.page)
+                    }
+                }
+            }
             Flickable {
                 id: pdfCanvas
-                anchors.fill: parent; anchors.margins: 14; clip: true
+                anchors.left: pageRail.visible ? pageRail.right : parent.left
+                anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                anchors.margins: 14; clip: true
                 visible: window.pdfMode && pdfPreview.ready
                 contentWidth: Math.max(width, pageImage.width)
                 contentHeight: Math.max(height, pageImage.height)
@@ -169,13 +230,23 @@ ApplicationWindow {
                 RoundedButton { text: "+"; Accessible.name: "Zoom in"; enabled: pdfPreview.ready && window.zoom < 2.0; onClicked: window.zoom = Math.min(2.0, window.zoom + 0.25) }
             }
         }
-        Label {
+        RowLayout {
             visible: window.pdfMode
-            text: pdfPreview.status
-            color: window.roles["text-soft"]
             Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            Accessible.name: text
+            RoundedButton {
+                text: window.pagesOpen ? "Hide pages" : "Pages"
+                Accessible.name: window.pagesOpen ? "Hide page previews" : "Show page previews"
+                enabled: pdfPreview.ready && (!pdfPreview.busy || pdfPreview.thumbnailLoading)
+                onClicked: {
+                    window.pagesOpen = !window.pagesOpen
+                    if (window.pagesOpen) pdfPreview.loadThumbnails(pdfPreview.page)
+                    else pdfPreview.clearThumbnails()
+                }
+            }
+            Label {
+                text: pdfPreview.status; color: window.roles["text-soft"]
+                Layout.fillWidth: true; wrapMode: Text.WordWrap; Accessible.name: text
+            }
         }
     }
 }

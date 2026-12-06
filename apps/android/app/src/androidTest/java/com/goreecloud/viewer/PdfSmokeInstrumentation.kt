@@ -80,9 +80,18 @@ class PdfSmokeInstrumentation : Instrumentation() {
                 check(page.boundaryFlags == PdfProtocol.REQUIRED_FLAGS)
                 page.bitmap.recycle()
             }
+            for (index in PdfPreview.pageGroup(0, 2)) {
+                val thumb = PdfPreview.render(targetContext, bytes, index, PdfPreview.THUMB_SIDE)
+                check(thumb.page == index && thumb.total == 2 && thumb.boundaryFlags == PdfProtocol.REQUIRED_FLAGS)
+                check(maxOf(thumb.bitmap.width, thumb.bitmap.height) == 240)
+                val color = thumb.bitmap.getPixel(thumb.bitmap.width / 2, thumb.bitmap.height / 2)
+                if (index == 0) check(android.graphics.Color.red(color) > 240 && android.graphics.Color.blue(color) < 15)
+                else check(android.graphics.Color.blue(color) > 240 && android.graphics.Color.red(color) < 15)
+                thumb.bitmap.recycle()
+            }
             check(bytes.contentEquals(before))
             check(targetContext.cacheDir.listFiles()?.none { it.name.startsWith("viewer-pdf-") } == true)
-            result.putString("stream", "PASS: pipe EOF/truncation/trailing data/dimensions/deadline/interruption/recovery; isolated UID/PID, read-only descriptor, private-directory denial, six real page renders, corrupt PDF recovery, unchanged bytes and cleanup.\n")
+            result.putString("stream", "PASS: pipe EOF/truncation/trailing data/dimensions/deadline/interruption/recovery; isolated UID/PID, read-only descriptor, private-directory denial, six full page renders and two 240px isolated thumbnails, corrupt PDF recovery, unchanged bytes and cleanup.\n")
             finish(Activity.RESULT_OK, result)
         } catch (e: Throwable) {
             result.putString("stream", "FAIL: " + e.javaClass.simpleName + ": " + (e.message ?: "") + "\n")

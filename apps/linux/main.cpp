@@ -60,6 +60,23 @@ int main(int argc, char **argv) {
         if (first.isNull() || first.width() > 1600 || first.height() > 1600) return 23;
         const QColor red = first.pixelColor(first.width()/2, first.height()/2);
         if (red.red() < 240 || red.blue() > 15) return 24;
+        pdf.loadThumbnails(1);
+        if (!awaitPdf(pdf) || pdf.thumbnailStart() != 1 || pdf.thumbnails().size() != 2 || pdf.page() != 1) return 51;
+        QStringList thumbnailFiles;
+        for (int i = 0; i < 2; ++i) {
+            const auto entry = pdf.thumbnails().at(i).toMap();
+            const auto path = entry.value("image").toUrl().toLocalFile();
+            QImage thumb(path);
+            if (entry.value("page").toInt() != i + 1 || thumb.isNull() || thumb.width() > 240 || thumb.height() > 240) return 52;
+            const QColor pixel = thumb.pixelColor(thumb.width()/2, thumb.height()/2);
+            if (i == 0 ? (pixel.red() < 240 || pixel.blue() > 15) : (pixel.blue() < 240 || pixel.red() > 15)) return 53;
+            thumbnailFiles.append(path);
+        }
+        pdf.clearThumbnails();
+        if (!pdf.thumbnails().isEmpty() || pdf.thumbnailStart() != 0) return 54;
+        for (const auto &thumb : thumbnailFiles) if (QFile::exists(thumb)) return 55;
+        pdf.loadThumbnails(1); pdf.clearThumbnails(); QCoreApplication::processEvents();
+        if (pdf.busy() || pdf.thumbnailLoading() || !pdf.thumbnails().isEmpty() || !pdf.ready()) return 56;
         pdf.go(0); pdf.go(3);
         if (pdf.page() != 1) return 25;
         pdf.go(2);
@@ -118,16 +135,20 @@ int main(int argc, char **argv) {
         if (!window) return 41;
         pdf.open(QUrl::fromLocalFile(args.at(index + 1)));
         if (!awaitPdf(pdf) || !pdf.ready() || !window->setProperty("pdfMode", true)) return 42;
+        if (!window->setProperty("pagesOpen", true)) return 57;
+        pdf.loadThumbnails(1);
+        if (!awaitPdf(pdf) || pdf.thumbnails().size() != 2) return 58;
         QTimer::singleShot(600, &app, [&app, window] {
             const QImage shot = window->grabWindow();
             if (shot.isNull()) { app.exit(43); return; }
-            int reds = 0;
+            int reds = 0, blues = 0;
             for (int y = 0; y < shot.height(); y += 4)
                 for (int x = 0; x < shot.width(); x += 4) {
                     const QColor pixel = shot.pixelColor(x,y);
                     if (pixel.red() > 235 && pixel.green() < 20 && pixel.blue() < 20) ++reds;
+                    if (pixel.blue() > 235 && pixel.green() < 20 && pixel.red() < 20) ++blues;
                 }
-            app.exit(reds > 500 ? 0 : 44);
+            app.exit(reds > 500 && blues > 10 ? 0 : 44);
         });
     } else if (app.arguments().contains("--smoke-test")) QTimer::singleShot(500, &app, &QCoreApplication::quit);
     return app.exec();

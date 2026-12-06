@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 class PdfProtocolTest {
     private fun good() = intArrayOf(PdfProtocol.MAGIC, 1231, 1600, 0, 2, 99001, 234, PdfProtocol.REQUIRED_FLAGS)
+    @Test fun thumbnailFrameBounds() {
+        val thumb = good().apply { this[1] = 120; this[2] = 240 }
+        assertEquals(480, PdfProtocol.validate(thumb, 0, 10123, 123, 240).rowBytes)
+        assertThrows(IllegalArgumentException::class.java) { PdfProtocol.validate(good(), 0, 10123, 123, 240) }
+        assertThrows(IllegalArgumentException::class.java) { PdfProtocol.validate(thumb, 0, 10123, 123, 241) }
+    }
     @Test fun validFrame() { assertEquals(4924, PdfProtocol.validate(good(), 0, 10123, 123).rowBytes) }
     @Test fun rejectInvalidDimensions() {
         for (value in listOf(0, -1, 1601, Int.MAX_VALUE)) {

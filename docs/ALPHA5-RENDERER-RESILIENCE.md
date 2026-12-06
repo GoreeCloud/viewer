@@ -17,3 +17,6 @@ Development candidate 0.1.0-alpha.5, 2026-12-06. Not Stable or Anchor. Linux ren
 
 ## Remaining gates
 Trusted synthetic documents only. No comprehensive hostile-document, independent sandbox escape or forced worker-death/native hang termination qualification. Tests simulate pipe faults rather than killing the isolated process. Provider reads and framework binding/send/teardown may still block; Cancel UI and native worker termination require interactive/device lifecycle verification; existing deadline is not a total hard deadline. Path convention is verified on the tested Android device only; unknown directory layouts fail closed. No comprehensive Android real interactive UI/accessibility, visual-quality, native hosted CI, Rust JNI, MIPS, production signing, SBOM or distribution acceptance. Linux native package not installed; current Qt/Android SDK compatibility warnings persist. No official release.
+
+## Alpha.6 follow-up
+See [Alpha.6 page navigation](ALPHA6-PAGE-NAVIGATION.md) for GVP6 bounded dimension profiles and thumbnail rendering. GVP5 above is historical.

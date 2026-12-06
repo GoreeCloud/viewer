@@ -38,7 +38,7 @@ class PdfRenderService : Service() {
     private fun request(message: Message) {
         val input = message.data.getParcelable<ParcelFileDescriptor>("input")
         val output = message.data.getParcelable<ParcelFileDescriptor>("output")
-        if (input == null || output == null || used || message.what != PdfProtocol.RENDER) {
+        if (input == null || output == null || used || message.what != PdfProtocol.RENDER || !PdfPreview.validSide(message.arg2)) {
             input?.close(); output?.close(); return
         }
         used = true
@@ -76,7 +76,7 @@ class PdfRenderService : Service() {
                     require(pdf.pageCount in 1..PdfPreview.MAX_PAGES)
                     require(message.arg1 in 0 until pdf.pageCount)
                     pdf.openPage(message.arg1).use { page ->
-                        val (w, h) = PdfPreview.dimensions(page.width, page.height)
+                        val (w, h) = PdfPreview.dimensions(page.width, page.height, message.arg2)
                         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                         try {
                             bitmap.eraseColor(Color.WHITE)
