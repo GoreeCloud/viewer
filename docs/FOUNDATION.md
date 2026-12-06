@@ -12,3 +12,6 @@ ctest --test-dir build/linux --output-on-failure
 Android requires JDK 17+ (qualified Gradle runtime separately), Gradle 9.4.1, SDK 37.1, AGP 9.2.0. From apps/android: gradle :app:testDebugUnitTest :app:assembleDebug. Debug APK only; no release signature. Do not treat offscreen startup, JVM tests or build success as real-device visual or accessibility acceptance.
 ## Provenance
 GC UI source pinned as submodule at 2c5642c197c84f63c8143888e822f8d67a5f950f, original MIT license retained in submodule. Not a published native SDK or blanket acceptance. Qt/Android/Gradle runtime dependencies require exact redistribution audit, SBOM and notices before release. No third-party renderer imported. Original Viewer code GPL-3.0-or-later.
+
+## Alpha.2 follow-up
+The Alpha.1 scope above is historical. See [PDF-PREVIEW.md](PDF-PREVIEW.md) for trusted PDF rendering, platform differences, updated evidence and remaining gates.

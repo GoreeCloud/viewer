@@ -2,7 +2,7 @@
 
 **Open anything. Read beautifully. Stay in control.**
 
-A native, local-first universal document viewer for Linux and Android under development. The first development candidate provides a read-only bounded UTF-8 text preview; high-fidelity PDF/Office rendering, annotations, OCR, comparison and optional secure ecosystem integrations remain planned.
+A native, local-first universal document viewer for Linux and Android under development. The 0.1.0-alpha.2 development candidate provides bounded read-only UTF-8 text preview and trusted PDF page rendering on Linux and Android. Full PDF fidelity, untrusted-document security, Office rendering, annotations, OCR, comparison and optional secure ecosystem integrations remain planned.
 
 ## Development candidate
 
@@ -10,10 +10,10 @@ A native, local-first universal document viewer for Linux and Android under deve
 - Android: Kotlin, Jetpack Compose, and the pinned GC UI Material 3 Expressive source adapter; bounded Kotlin decoder until Rust JNI is qualified.
 - Explicit file selection, strict UTF-8, a 2 MiB bound, text selection and exact-text search. Markdown is plain source, not formatted.
 - No document writes, required account, intended telemetry or persistent document library.
-- Local compilation and synthetic tests are not a production release or device/visual acceptance.
+- PDF navigation and display zoom via system Poppler on Linux and platform PdfRenderer on Android. Trusted-document prototype only. Local builds, synthetic physical Android rendering and offscreen Linux UI tests passed; no full visual or production acceptance.
 
-See [foundation and build instructions](docs/FOUNDATION.md), [qualification evidence](docs/QUALIFICATION.md), and [security boundaries](SECURITY.md). Clone with recursive submodules. No official packages or Stable/Anchor status.
+See [trusted PDF preview and exact evidence](docs/PDF-PREVIEW.md), [foundation and build instructions](docs/FOUNDATION.md), [qualification evidence](docs/QUALIFICATION.md), and [security boundaries](SECURITY.md). Clone with recursive submodules. No official packages or Stable/Anchor status.
 
 ## License
 
-Original Viewer source is licensed under the GNU General Public License, version 3 or (at your option) any later version (SPDX: GPL-3.0-or-later). See [LICENSE](LICENSE). Third-party code and assets retain their respective licenses. GC UI is a separately licensed MIT submodule; no third-party document renderer has been incorporated.
+Original Viewer source is licensed under the GNU General Public License, version 3 or (at your option) any later version (SPDX: GPL-3.0-or-later). See [LICENSE](LICENSE). Third-party code and assets retain their respective licenses. GC UI is a separately licensed MIT submodule; system/platform PDF renderers are invoked without bundling upstream code; redistribution qualification remains open.

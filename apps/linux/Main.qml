@@ -6,7 +6,9 @@ import QtQuick.Dialogs
 ApplicationWindow {
     id: window
     width: 980; height: 700; minimumWidth: 390; minimumHeight: 360; visible: true
-    title: documentPreview.ready ? documentPreview.name + " — Viewer" : "GoreeCloud Viewer"
+    title: pdfMode && pdfPreview.ready ? pdfPreview.name + " — Viewer" : documentPreview.ready ? documentPreview.name + " — Viewer" : "GoreeCloud Viewer"
+    property bool pdfMode: false
+    property real zoom: 1.0
     property bool dark: Application.styleHints.colorScheme === Qt.Dark
     property var roles: documentPreview.palette[dark ? "dark" : "light"]
     color: roles.canvas
@@ -34,7 +36,18 @@ ApplicationWindow {
     FileDialog {
         id: picker; title: "Open document"; fileMode: FileDialog.OpenFile
         nameFilters: ["Text documents (*.txt *.md *.markdown *.log)", "All files (*)"]
-        onAccepted: documentPreview.open(selectedFile)
+        onAccepted: { window.pdfMode = false; pdfPreview.clear(); documentPreview.open(selectedFile) }
+    }
+    FileDialog {
+        id: pdfPicker; title: "Open trusted PDF"; fileMode: FileDialog.OpenFile
+        nameFilters: ["PDF documents (*.pdf)"]
+        onAccepted: { documentPreview.clear(); window.pdfMode = true; window.zoom = 1.0; pdfPreview.open(selectedFile) }
+    }
+    Dialog {
+        id: trustDialog; title: "Trusted PDF preview"
+        anchors.centerIn: parent; modal: true; standardButtons: Dialog.Open | Dialog.Cancel
+        onAccepted: pdfPicker.open()
+        Label { width: Math.min(window.width - 90, 390); wrapMode: Text.WordWrap; text: "Development preview. Only open documents you created or trust. Renderer isolation is not qualified. PDFs up to 16 MiB; encrypted files unsupported." }
     }
     Shortcut { sequences: [StandardKey.Open]; onActivated: picker.open() }
     Shortcut { sequences: [StandardKey.Find]; onActivated: query.forceActiveFocus() }
@@ -52,9 +65,10 @@ ApplicationWindow {
             radius: 18; color: window.roles.surface; border.color: window.roles["outline-soft"]
             RowLayout {
                 id: toolbar; anchors.fill: parent; anchors.margins: 10; spacing: 8
-                RoundedButton { text: "Open"; Accessible.name: "Open local document"; onClicked: picker.open() }
-                Label { text: documentPreview.ready ? documentPreview.name : "Viewer"; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true; color: window.roles.text }
-                RoundedButton { text: "Close"; enabled: documentPreview.ready; onClicked: documentPreview.clear() }
+                RoundedButton { text: "Open text"; Accessible.name: "Open local text document"; onClicked: picker.open() }
+                RoundedButton { text: "Open PDF"; Accessible.name: "Open trusted PDF"; onClicked: trustDialog.open() }
+                Label { text: window.pdfMode && pdfPreview.ready ? pdfPreview.name : documentPreview.ready ? documentPreview.name : "Viewer"; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true; color: window.roles.text }
+                RoundedButton { text: "Close"; enabled: documentPreview.ready || pdfPreview.ready; onClicked: { documentPreview.clear(); pdfPreview.clear(); window.pdfMode = false } }
             }
         }
         Rectangle {
@@ -62,7 +76,7 @@ ApplicationWindow {
             border.color: window.roles["outline-soft"]
             ScrollView {
                 anchors.fill: parent; anchors.margins: 14; clip: true
-                visible: documentPreview.ready
+                visible: documentPreview.ready && !window.pdfMode
                 TextArea {
                     id: reader; text: documentPreview.content; readOnly: true; selectByMouse: true
                     textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
@@ -71,20 +85,41 @@ ApplicationWindow {
                     background: null
                 }
             }
+            Flickable {
+                id: pdfCanvas
+                anchors.fill: parent; anchors.margins: 14; clip: true
+                visible: window.pdfMode && pdfPreview.ready
+                contentWidth: Math.max(width, pageImage.width)
+                contentHeight: Math.max(height, pageImage.height)
+                boundsBehavior: Flickable.StopAtBounds
+                Image {
+                    id: pageImage
+                    source: pdfPreview.image; cache: false
+                    fillMode: Image.PreserveAspectFit
+                    width: Math.max(1, pdfCanvas.width * window.zoom)
+                    height: sourceSize.width > 0 ? width * sourceSize.height / sourceSize.width : 1
+                    x: Math.max(0, (pdfCanvas.width - width) / 2)
+                    Accessible.name: "PDF page " + pdfPreview.page + " of " + pdfPreview.pages
+                    Accessible.role: Accessible.Graphic
+                }
+                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.horizontal: ScrollBar {}
+            }
             ColumnLayout {
                 anchors.centerIn: parent; width: Math.min(parent.width - 40, 380)
-                visible: !documentPreview.ready; spacing: 12
+                visible: window.pdfMode ? !pdfPreview.ready : !documentPreview.ready; spacing: 12
                 Label { text: "Read without distractions"; color: window.roles.text; font.pixelSize: 24; font.bold: true; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-                Label { text: documentPreview.status; color: window.roles["text-soft"]; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-                Label { text: "Text preview · PDF and other formats are planned"; color: window.roles["text-soft"]; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                Label { text: window.pdfMode ? pdfPreview.status : documentPreview.status; color: window.roles["text-soft"]; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                Label { text: "Text and trusted PDF preview · More formats planned"; color: window.roles["text-soft"]; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 RoundedButton { text: "Open document"; onClicked: picker.open() }
             }
         }
         Rectangle {
-            Layout.fillWidth: true; implicitHeight: controls.implicitHeight + 20; radius: 18
+            Layout.fillWidth: true; implicitHeight: Math.max(controls.implicitHeight, pdfControls.implicitHeight) + 20; radius: 18
             color: window.roles["lens-solid"]; border.color: window.roles["outline-soft"]
             RowLayout {
                 id: controls; anchors.fill: parent; anchors.margins: 10; spacing: 8
+                visible: !window.pdfMode
                 TextField {
                     id: query; Layout.fillWidth: true; placeholderText: "Find exact text"
                     enabled: documentPreview.ready; Accessible.name: "Find exact text in document"
@@ -96,6 +131,25 @@ ApplicationWindow {
                 Label { id: searchStatus; color: window.roles["text-soft"]; visible: text.length > 0 }
                 Label { text: documentPreview.ready ? documentPreview.status : "Local only"; color: window.roles["text-soft"]; visible: window.width > 650 }
             }
+            RowLayout {
+                id: pdfControls; anchors.fill: parent; anchors.margins: 10; spacing: 6
+                visible: window.pdfMode
+                RoundedButton { text: "‹"; Accessible.name: "Previous page"; enabled: pdfPreview.ready && pdfPreview.page > 1; onClicked: { pdfPreview.go(pdfPreview.page - 1); pdfCanvas.contentY = 0 } }
+                Label { text: pdfPreview.ready ? pdfPreview.page + " / " + pdfPreview.pages : "—"; color: window.roles.text }
+                RoundedButton { text: "›"; Accessible.name: "Next page"; enabled: pdfPreview.ready && pdfPreview.page < pdfPreview.pages; onClicked: { pdfPreview.go(pdfPreview.page + 1); pdfCanvas.contentY = 0 } }
+                Item { Layout.fillWidth: true }
+                RoundedButton { text: "−"; Accessible.name: "Zoom out"; enabled: pdfPreview.ready && window.zoom > 0.75; onClicked: window.zoom = Math.max(0.75, window.zoom - 0.25) }
+                Label { text: Math.round(window.zoom * 100) + "%"; color: window.roles.text }
+                RoundedButton { text: "+"; Accessible.name: "Zoom in"; enabled: pdfPreview.ready && window.zoom < 2.0; onClicked: window.zoom = Math.min(2.0, window.zoom + 0.25) }
+            }
+        }
+        Label {
+            visible: window.pdfMode
+            text: pdfPreview.status
+            color: window.roles["text-soft"]
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            Accessible.name: text
         }
     }
 }

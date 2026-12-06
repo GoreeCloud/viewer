@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "preview.h"
+#include "pdfpreview.h"
+#include <QImage>
+#include <QQuickWindow>
+#include <QCryptographicHash>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -15,6 +19,45 @@ int main(int argc, char **argv) {
     app.setApplicationName("GoreeCloud Viewer");
     QQuickStyle::setStyle("Basic");
     Preview preview;
+    PdfPreview pdf;
+    if (app.arguments().contains("--pdf-self-test")) {
+        const auto args = app.arguments();
+        const int index = args.indexOf("--pdf-self-test");
+        if (index + 1 >= args.size()) return 20;
+        const QString path = args.at(index + 1);
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) return 21;
+        const QByteArray before = QCryptographicHash::hash(f.readAll(), QCryptographicHash::Sha256);
+        f.close();
+        pdf.open(QUrl::fromLocalFile(path));
+        if (!pdf.ready() || pdf.pages() != 2 || pdf.page() != 1) return 22;
+        const QString firstPath = pdf.image().toLocalFile();
+        const QImage first(firstPath);
+        if (first.isNull() || first.width() > 1600 || first.height() > 1600) return 23;
+        const QColor red = first.pixelColor(first.width()/2, first.height()/2);
+        if (red.red() < 240 || red.blue() > 15) return 24;
+        pdf.go(0); pdf.go(3);
+        if (pdf.page() != 1) return 25;
+        pdf.go(2);
+        const QString secondPath = pdf.image().toLocalFile();
+        const QImage second(secondPath);
+        if (pdf.page() != 2 || second.isNull() || QFile::exists(firstPath)) return 26;
+        const QColor blue = second.pixelColor(second.width()/2, second.height()/2);
+        if (blue.blue() < 240 || blue.red() > 15) return 27;
+        pdf.go(1);
+        if (pdf.page() != 1) return 28;
+        pdf.clear();
+        if (pdf.ready() || QFile::exists(secondPath)) return 29;
+        pdf.open(QUrl("https://example.invalid/document.pdf"));
+        if (pdf.ready()) return 30;
+        QTemporaryDir badDir;
+        QFile bad(badDir.filePath("bad.pdf"));
+        if (!bad.open(QIODevice::WriteOnly) || bad.write("%PDF-bad") != 8) return 31;
+        bad.close(); pdf.open(QUrl::fromLocalFile(bad.fileName()));
+        if (pdf.ready()) return 32;
+        if (!f.open(QIODevice::ReadOnly) || QCryptographicHash::hash(f.readAll(), QCryptographicHash::Sha256) != before) return 33;
+        return 0;
+    }
     if (app.arguments().contains("--self-test")) {
         QTemporaryDir dir;
         if (!dir.isValid()) return 1;
@@ -37,8 +80,28 @@ int main(int argc, char **argv) {
     }
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("documentPreview", &preview);
+    engine.rootContext()->setContextProperty("pdfPreview", &pdf);
     engine.loadFromModule("GoreeCloud.Viewer", "Main");
     if (engine.rootObjects().isEmpty()) return 9;
-    if (app.arguments().contains("--smoke-test")) QTimer::singleShot(500, &app, &QCoreApplication::quit);
+    if (app.arguments().contains("--pdf-ui-smoke")) {
+        const auto args = app.arguments();
+        const int index = args.indexOf("--pdf-ui-smoke");
+        if (index + 1 >= args.size()) return 40;
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        if (!window) return 41;
+        pdf.open(QUrl::fromLocalFile(args.at(index + 1)));
+        if (!pdf.ready() || !window->setProperty("pdfMode", true)) return 42;
+        QTimer::singleShot(600, &app, [&app, window] {
+            const QImage shot = window->grabWindow();
+            if (shot.isNull()) { app.exit(43); return; }
+            int reds = 0;
+            for (int y = 0; y < shot.height(); y += 4)
+                for (int x = 0; x < shot.width(); x += 4) {
+                    const QColor pixel = shot.pixelColor(x,y);
+                    if (pixel.red() > 235 && pixel.green() < 20 && pixel.blue() < 20) ++reds;
+                }
+            app.exit(reds > 500 ? 0 : 44);
+        });
+    } else if (app.arguments().contains("--smoke-test")) QTimer::singleShot(500, &app, &QCoreApplication::quit);
     return app.exec();
 }

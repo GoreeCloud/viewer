@@ -8,6 +8,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -41,9 +45,57 @@ private fun Reader() {
     var status by remember { mutableStateOf("Open a local UTF-8 text document.") }
     var loading by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var pdf by remember { mutableStateOf<PdfPreview.Page?>(null) }
+    var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var zoom by remember { mutableStateOf(1f) }
+    var trustDialog by remember { mutableStateOf(false) }
+    fun clearDocument() {
+        content = null; pdf = null; pdfBytes = null; query = ""; zoom = 1f
+        status = "Open a local text document or trusted PDF."
+    }
+    fun goTo(index: Int) {
+        val bytes = pdfBytes ?: return
+        val current = pdf ?: return
+        if (loading || index !in 0 until current.total || index == current.page) return
+        loading = true
+        scope.launch {
+            try {
+                pdf = withContext(Dispatchers.IO) { PdfPreview.render(context, bytes, index) }
+                status = "Read only · Local preview"
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { status = "Page render failed; previous page retained." }
+            finally { loading = false }
+        }
+    }
+    val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            clearDocument(); loading = true; status = "Opening trusted PDF…"
+            scope.launch {
+                try {
+                    require(uri.scheme == "content")
+                    val result = withContext(Dispatchers.IO) {
+                        val bytes = context.contentResolver.openInputStream(uri)?.use(PdfPreview::read)
+                            ?: throw IllegalArgumentException("Could not open PDF.")
+                        bytes to PdfPreview.render(context, bytes, 0)
+                    }
+                    pdfBytes = result.first; pdf = result.second
+                    status = "Read only · Local preview"
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { status = "Could not open PDF. Encrypted, malformed or oversized files are unsupported." }
+                finally { loading = false }
+            }
+        }
+    }
+    if (trustDialog) AlertDialog(
+        onDismissRequest = { trustDialog = false },
+        title = { Text("Trusted PDF preview") },
+        text = { Text("Development preview. Only open documents you created or trust. Renderer isolation is not qualified. PDFs up to 16 MiB; encrypted files unsupported.") },
+        confirmButton = { TextButton(onClick = { trustDialog = false; pdfLauncher.launch(arrayOf("application/pdf")) }) { Text("Continue") } },
+        dismissButton = { TextButton(onClick = { trustDialog = false }) { Text("Cancel") } }
+    )
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            content = null; query = ""; loading = true; status = "Opening document…"
+            clearDocument(); loading = true; status = "Opening document…"
             scope.launch {
                 try {
                     require(uri.scheme == "content") { "Only selected content files are supported." }
@@ -60,6 +112,7 @@ private fun Reader() {
         }
     }
     val text = content
+    val pdfPage = pdf
     val match = if (text != null && query.isNotEmpty()) text.indexOf(query) else -1
     val highlight = MaterialTheme.colorScheme.primaryContainer
     val annotated = remember(text, query, match, highlight) {
@@ -76,19 +129,47 @@ private fun Reader() {
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                 Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Viewer", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(8.dp))
-                    Button(onClick = { launcher.launch(arrayOf("text/*", "application/octet-stream")) }, enabled = !loading) { Text("Open") }
-                    if (text != null) OutlinedButton(onClick = { content = null; query = ""; status = "Open a local UTF-8 text document." }) { Text("Close") }
+                    if (text != null || pdfPage != null) OutlinedButton(onClick = { clearDocument() }, enabled = !loading) { Text("Close") }
                 }
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { launcher.launch(arrayOf("text/*", "application/octet-stream")) }, enabled = !loading, modifier = Modifier.weight(1f)) { Text("Open text") }
+                OutlinedButton(onClick = { trustDialog = true }, enabled = !loading, modifier = Modifier.weight(1f)) { Text("Open PDF") }
+            }
             Surface(modifier = Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.large) {
-                if (text != null) SelectionContainer {
+                if (pdfPage != null) key(pdfPage.page) {
+                    BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
+                        val w = maxWidth * zoom
+                        val h = maxHeight * zoom
+                        Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).verticalScroll(rememberScrollState())) {
+                            Image(pdfPage.bitmap.asImageBitmap(), contentDescription = "PDF page ${pdfPage.page + 1} of ${pdfPage.total}",
+                                modifier = Modifier.width(w).height(h), contentScale = ContentScale.Fit)
+                        }
+                    }
+                } else if (text != null) SelectionContainer {
                     Text(annotated, modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                         style = MaterialTheme.typography.bodyLarge)
                 } else Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Read without distractions", style = MaterialTheme.typography.headlineSmall)
                     Text(status)
                     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text("Text preview · PDF and other formats are planned", style = MaterialTheme.typography.bodySmall)
+                    Text("Text and trusted PDF preview · More formats planned", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (pdfPage != null) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        OutlinedButton(onClick = { goTo(pdfPage.page - 1) }, enabled = !loading && pdfPage.page > 0) { Text("Previous") }
+                        Text("${pdfPage.page + 1} / ${pdfPage.total}", modifier = Modifier.padding(top = 12.dp))
+                        OutlinedButton(onClick = { goTo(pdfPage.page + 1) }, enabled = !loading && pdfPage.page + 1 < pdfPage.total) { Text("Next") }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { zoom = (zoom - .25f).coerceAtLeast(1f) }, enabled = zoom > 1f) { Text("Zoom out") }
+                        Text("${(zoom * 100).toInt()}%", modifier = Modifier.padding(top = 10.dp))
+                        TextButton(onClick = { zoom = (zoom + .25f).coerceAtMost(2f) }, enabled = zoom < 2f) { Text("Zoom in") }
+                    }
+                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(status, style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (text != null) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {

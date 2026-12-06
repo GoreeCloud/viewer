@@ -21,3 +21,6 @@ Warnings: Qt's optional QmlAssetDownloaderPrivate dependency reported missing Qt
 ## Remaining gates
 
 Android NDK/JNI/Rust shared core (installed Rust targets are Linux/wasm only), document renderers, worker isolation, actual device/file-picker tests, real Linux desktop visual review, accessibility, resource limits and performance, dependency/SBOM and release qualification. Linux and Android workflows differ (next-match vs first-match search); no complete cross-platform parity asserted. The current CI workflow covers Rust only. Exact source and PR checks should be linked by GitHub history; no merge or official release claim.
+
+## Alpha.2 follow-up
+This file records the Alpha.1 baseline. See [PDF-PREVIEW.md](PDF-PREVIEW.md) for Alpha.2 source and qualification evidence, including physical Android rendering and Linux offscreen PDF UI checks.
