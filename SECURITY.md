@@ -1,0 +1,2 @@
+# Security
+This repository is an early development candidate. Use synthetic/non-sensitive documents until platform and security qualification is complete. Do not open hostile files with the prototype. The reader performs bounded read-only text validation; it is not a security sandbox. No networking is required by the local application. Report vulnerabilities privately via the repository security reporting feature if enabled; do not include private documents, credentials or exploit data in public issues.
