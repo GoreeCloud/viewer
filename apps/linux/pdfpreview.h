@@ -22,6 +22,7 @@ class PdfPreview final : public QObject {
     Q_PROPERTY(int thumbnailStart READ thumbnailStart NOTIFY changed)
     Q_PROPERTY(bool thumbnailLoading READ thumbnailLoading NOTIFY changed)
     Q_PROPERTY(bool readingGroup READ readingGroup NOTIFY changed)
+    Q_PROPERTY(bool sharp READ sharp NOTIFY changed)
 public:
     explicit PdfPreview(QObject *parent = nullptr);
     ~PdfPreview() override;
@@ -41,6 +42,8 @@ public:
     Q_INVOKABLE void loadReadingWindow(int anchor);
     Q_INVOKABLE void clearThumbnails();
     Q_INVOKABLE void open(const QUrl &url);
+    bool sharp() const { return rasterSide_ == 2400; }
+    Q_INVOKABLE void setSharp(bool enabled);
     Q_INVOKABLE void go(int page);
     Q_INVOKABLE void clear();
 signals:
@@ -65,5 +68,6 @@ private:
     void stop();
     void start(const QString &program, const QStringList &args, const QString &output, int timeout,
                std::function<void(bool)> done);
-    void render(int page);
+    int rasterSide_ = 1600;
+    void render(int page, int side = 1600);
 };

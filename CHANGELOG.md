@@ -61,3 +61,9 @@
 - Virtualized whole-document page list, viewport-centered live counter and bounded rolling cache on Linux and Android.
 - Reuse adjacent pages, evict outside window, automatically request visible and nearby pages.
 - Linux 9/9 and Rust 4/4, Android 16/16 and physical isolated rendering regression passed. No official release.
+
+## 0.1.0-alpha.10 — development candidate (2026-12-06)
+
+- Opt-in 2400 px isolated single-page Sharp raster profile, 1600 px Standard and rolling cache retained.
+- Quality control and Linux Ctrl+2 shortcut; preserve previous page on failed render.
+- Linux 9/9, Rust 4/4, Android 19/19 and physical Sharp/Standard regression passed. No official release.

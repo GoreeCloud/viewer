@@ -12,10 +12,11 @@ internal object PdfPreview {
     const val MAX_BYTES = 16 * 1024 * 1024
     const val MAX_PAGES = 10_000
     const val MAX_SIDE = 1600
+    const val SHARP_SIDE = 2400
     const val THUMB_SIDE = 240
     const val GROUP_SIZE = 5
     const val READING_GROUP_SIZE = 3
-    fun validSide(side: Int) = side == MAX_SIDE || side == THUMB_SIDE
+    fun validSide(side: Int) = side == MAX_SIDE || side == THUMB_SIDE || side == SHARP_SIDE
     fun pageGroup(anchor: Int, total: Int): IntRange = group(anchor, total, GROUP_SIZE)
     fun readingGroup(anchor: Int, total: Int): IntRange = group(anchor, total, READING_GROUP_SIZE)
     fun readingWindow(anchor: Int, total: Int): IntRange {
@@ -29,7 +30,9 @@ internal object PdfPreview {
         val first = anchor / count * count
         return first until minOf(total, first + count)
     }
-    data class Page(val bitmap: Bitmap, val page: Int, val total: Int, val workerUid: Int, val workerPid: Int, val boundaryFlags: Int)
+    data class Page(val bitmap: Bitmap, val page: Int, val total: Int, val workerUid: Int, val workerPid: Int, val boundaryFlags: Int) {
+        val sharp: Boolean get() = maxOf(bitmap.width, bitmap.height) == SHARP_SIDE
+    }
 
     fun read(input: InputStream): ByteArray {
         val output = ByteArrayOutputStream()

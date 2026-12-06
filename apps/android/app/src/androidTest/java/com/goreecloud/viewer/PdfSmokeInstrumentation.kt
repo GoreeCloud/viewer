@@ -102,9 +102,23 @@ class PdfSmokeInstrumentation : Instrumentation() {
                 else check(android.graphics.Color.blue(color) > 240)
                 page.bitmap.recycle()
             }
+            repeat(2) { index ->
+                val detail = PdfPreview.render(targetContext, bytes, index, PdfPreview.SHARP_SIDE)
+                check(detail.sharp && detail.page == index && detail.total == 2)
+                check(detail.boundaryFlags == PdfProtocol.REQUIRED_FLAGS)
+                check(maxOf(detail.bitmap.width, detail.bitmap.height) == 2400)
+                val color = detail.bitmap.getPixel(detail.bitmap.width / 2, detail.bitmap.height / 2)
+                if (index == 0) check(android.graphics.Color.red(color) > 240 && android.graphics.Color.blue(color) < 15)
+                else check(android.graphics.Color.blue(color) > 240 && android.graphics.Color.red(color) < 15)
+                detail.bitmap.recycle()
+            }
+            val standardAgain = PdfPreview.render(targetContext, bytes, 0)
+            check(!standardAgain.sharp && maxOf(standardAgain.bitmap.width, standardAgain.bitmap.height) == 1600)
+            standardAgain.bitmap.recycle()
+            check(runCatching { PdfPreview.render(targetContext, bytes, 0, 2401) }.isFailure)
             check(bytes.contentEquals(before))
             check(targetContext.cacheDir.listFiles()?.none { it.name.startsWith("viewer-pdf-") } == true)
-            result.putString("stream", "PASS: pipe EOF/truncation/trailing data/dimensions/deadline/interruption/recovery; isolated UID/PID, read-only descriptor, private-directory denial, six full page renders, fit geometry, two 240px isolated thumbnails and two full rolling-window rasters, corrupt PDF recovery, unchanged bytes and cleanup.\n")
+            result.putString("stream", "PASS: pipe EOF/truncation/trailing data/dimensions/deadline/interruption/recovery; isolated UID/PID, read-only descriptor, private-directory denial, six full page renders, fit geometry, two 240px isolated thumbnails and two full rolling-window rasters, two sharp 2400px page renders and standard reset, corrupt PDF recovery, unchanged bytes and cleanup.\n")
             finish(Activity.RESULT_OK, result)
         } catch (e: Throwable) {
             result.putString("stream", "FAIL: " + e.javaClass.simpleName + ": " + (e.message ?: "") + "\n")

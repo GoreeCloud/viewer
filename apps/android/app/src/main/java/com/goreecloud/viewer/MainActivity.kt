@@ -102,7 +102,7 @@ private fun Reader() {
         }
         readingAnchor = anchor
         readingPages = readingPages.filterKeys { it in window }
-        if (current.page in window) readingPages = readingPages + (current.page to current)
+        if (current.page in window && !current.sharp) readingPages = readingPages + (current.page to current)
         readingFailed = readingFailed.filter { it in window }.toSet()
         loading = true
         pdfJob = scope.launch {
@@ -170,14 +170,17 @@ private fun Reader() {
         content = null; pdf = null; pdfBytes = null; query = ""; zoom = 1f; pageDialog = false; pageInput = ""
         status = "Open a local text document or trusted PDF."
     }
-    fun goTo(index: Int) {
+    fun goTo(index: Int, side: Int = if (pdf?.sharp == true) PdfPreview.SHARP_SIDE else PdfPreview.MAX_SIDE) {
         val bytes = pdfBytes ?: return
         val current = pdf ?: return
-        if (loading || index !in 0 until current.total || index == current.page) return
+        if (loading || index !in 0 until current.total || !PdfPreview.validSide(side) || side == PdfPreview.THUMB_SIDE ||
+            (index == current.page && current.sharp == (side == PdfPreview.SHARP_SIDE))) return
         loading = true
         pdfJob = scope.launch {
             try {
-                pdf = runInterruptible(Dispatchers.IO) { PdfPreview.render(context, bytes, index) }
+                val result = runInterruptible(Dispatchers.IO) { PdfPreview.render(context, bytes, index, side) }
+                if (result.total != current.total) { result.bitmap.recycle(); error("Page count changed.") }
+                pdf = result
                 status = "Read only · Local preview"
             } catch (e: CancellationException) { status = "Rendering canceled; previous page retained."; throw e }
             catch (_: Exception) { status = "Page render failed; previous page retained." }
@@ -334,7 +337,7 @@ private fun Reader() {
                                 Column(Modifier.fillMaxWidth().height(slotHeight), horizontalAlignment = Alignment.CenterHorizontally) {
                                     TextButton(onClick = {
                                         if (raster != null) { pdf = raster; exitScroll(); status = "Read only · Local preview" }
-                                        else { exitScroll(); goTo(index) }
+                                        else { exitScroll(); goTo(index, PdfPreview.MAX_SIDE) }
                                     }, enabled = !loading) { Text("Page ${index + 1} · Open single") }
                                     if (raster != null) {
                                         Image(raster.bitmap.asImageBitmap(), contentDescription = "PDF page ${index + 1}",
@@ -388,7 +391,7 @@ private fun Reader() {
                             val target = visibleReadingPage
                             val raster = readingPages[target]
                             if (raster != null) { pdf = raster; exitScroll() }
-                            else { exitScroll(); goTo(target) }
+                            else { exitScroll(); goTo(target, PdfPreview.MAX_SIDE) }
                         }, enabled = !loading) { Text("Single") }
                         TextButton(onClick = { scope.launch { readingListState.scrollToItem(visibleReadingPage + 1) } }, enabled = visibleReadingPage + 1 < pdfPage.total) { Text("Next") }
                         TextButton(onClick = { exitScroll() }) { Text("Exit") }
@@ -421,7 +424,12 @@ private fun Reader() {
                         if (zoom != 1f) TextButton(onClick = { zoom = 1f }) { Text("Reset") }
                         TextButton(onClick = { focusMode = !focusMode }, enabled = focusMode || !loading) { Text(if (focusMode) "Exit focus" else "Focus") }
                     }
-                    if (!focusMode) TextButton(onClick = { loadReading(pdfPage.page) }, enabled = !loading) { Text("Scroll pages") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        if (!focusMode) TextButton(onClick = { loadReading(pdfPage.page) }, enabled = !loading) { Text("Scroll pages") }
+                        OutlinedButton(onClick = {
+                            goTo(pdfPage.page, if (pdfPage.sharp) PdfPreview.MAX_SIDE else PdfPreview.SHARP_SIDE)
+                        }, enabled = !loading) { Text(if (pdfPage.sharp) "Sharp · 2400" else "Standard · 1600") }
+                    }
                     Text(if (fitWidth) "Fit width · display zoom" else "Fit page · display zoom", style = MaterialTheme.typography.labelSmall)
                     if (loading) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())

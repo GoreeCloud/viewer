@@ -135,6 +135,7 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Find]; enabled: !window.pdfMode; onActivated: query.forceActiveFocus() }
     Shortcut { sequence: "Ctrl+0"; enabled: window.pdfMode && pdfPreview.ready && !window.scrollMode; onActivated: window.setFit(false) }
     Shortcut { sequence: "Ctrl+1"; enabled: window.pdfMode && pdfPreview.ready && !window.scrollMode; onActivated: window.setFit(true) }
+    Shortcut { sequence: "Ctrl+2"; enabled: window.pdfMode && pdfPreview.ready && !window.scrollMode && !pdfPreview.busy; onActivated: pdfPreview.setSharp(!pdfPreview.sharp) }
     Shortcut { sequence: "F11"; enabled: window.pdfMode && pdfPreview.ready && !pdfPreview.busy && !window.scrollMode; onActivated: window.toggleFocus() }
     Shortcut { sequence: "Escape"; enabled: window.focusMode; onActivated: window.focusMode = false }
     component RoundedButton: Button {
@@ -407,6 +408,23 @@ ApplicationWindow {
                 visible: !window.focusMode || pdfPreview.busy || !pdfPreview.status.startsWith("Read only")
                 text: pdfPreview.status; color: window.roles["text-soft"]
                 Layout.fillWidth: true; wrapMode: Text.WordWrap; Accessible.name: text
+            }
+        }
+        RowLayout {
+            visible: window.pdfMode && pdfPreview.ready && !window.scrollMode
+            Layout.fillWidth: true; spacing: 6
+            RoundedButton {
+                objectName: "qualityButton"
+                text: pdfPreview.sharp ? "Sharp · 2400" : "Standard · 1600"
+                checked: pdfPreview.sharp
+                enabled: !pdfPreview.busy
+                Accessible.name: pdfPreview.sharp ? "Switch to standard rendering" : "Render sharper page"
+                onClicked: pdfPreview.setSharp(!pdfPreview.sharp)
+            }
+            Label {
+                Layout.fillWidth: true; elide: Text.ElideRight
+                text: pdfPreview.sharp ? "Higher detail · more memory" : "Read-only raster · Ctrl+2 for sharp"
+                color: window.roles["text-soft"]
             }
         }
     }

@@ -45,3 +45,6 @@ See [Alpha.8 scroll reading qualification](ALPHA8-SCROLL-READING.md) for current
 
 ## Alpha.9 follow-up
 See [Alpha.9 continuous reading qualification](ALPHA9-CONTINUOUS-READING.md) for current evidence.
+
+## Alpha.10 follow-up
+See [Alpha.10 sharp rendering qualification](ALPHA10-SHARP-RENDERING.md) for current evidence.

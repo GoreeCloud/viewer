@@ -5,6 +5,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReadingLayoutTest {
+    @Test fun sharpDoesNotChangeDisplayGeometry() {
+        val standard = ReadingLayout.page(800f, 600f, 800, 1600, true, 2f)
+        val sharp = ReadingLayout.page(800f, 600f, 1200, 2400, true, 2f)
+        assertEquals(standard.width, sharp.width, 0.01f)
+        assertEquals(standard.height, sharp.height, 0.01f)
+        assertThrows(IllegalArgumentException::class.java) { ReadingLayout.page(800f, 600f, 2401, 2400, true, 1f) }
+    }
     @Test fun portraitFitsBothAxes() {
         val s = ReadingLayout.page(800f, 600f, 1000, 1500, false, 1f)
         assertEquals(400f, s.width, 0.01f)

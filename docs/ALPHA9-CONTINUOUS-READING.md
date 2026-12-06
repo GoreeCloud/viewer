@@ -14,3 +14,6 @@ Development candidate 0.1.0-alpha.9, 2026-12-06. Not Stable or Anchor.
 
 ## Remaining gates
 Trusted synthetic documents only. Large-document latency/peak memory, Android interactive scrolling/gesture and lifecycle acceptance, professional visual/accessibility audit, final approved palette, tile zoom, renderer death/hang and hostile-document qualification, native hosted CI, shared Rust JNI, MIPS/SBOM, production signing and Linux deployment remain open. Existing Qt/AGP compatibility warnings persist. No official release.
+
+## Alpha.10 follow-up
+See [Alpha.10 sharp rendering](ALPHA10-SHARP-RENDERING.md) for optional single-page higher-resolution rendering; rolling cache stays at 1600 px.

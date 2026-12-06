@@ -109,6 +109,25 @@ int main(int argc, char **argv) {
         if (first.isNull() || first.width() > 1600 || first.height() > 1600) return 23;
         const QColor red = first.pixelColor(first.width()/2, first.height()/2);
         if (red.red() < 240 || red.blue() > 15) return 24;
+        pdf.setSharp(true);
+        if (!pdf.busy() || !awaitPdf(pdf) || !pdf.sharp() || pdf.page() != 1) return 100;
+        const QString sharpPath = pdf.image().toLocalFile();
+        const QImage sharp(sharpPath);
+        if (sharp.isNull() || qMax(sharp.width(), sharp.height()) != 2400 || QFile::exists(firstPath)) return 101;
+        const QColor sharpRed = sharp.pixelColor(sharp.width()/2, sharp.height()/2);
+        if (sharpRed.red() < 240 || sharpRed.blue() > 15) return 102;
+        pdf.go(2);
+        if (!awaitPdf(pdf) || !pdf.sharp() || pdf.page() != 2 || QFile::exists(sharpPath)) return 103;
+        const QString sharpSecondPath = pdf.image().toLocalFile();
+        const QImage sharpSecond(sharpSecondPath);
+        if (sharpSecond.isNull() || qMax(sharpSecond.width(), sharpSecond.height()) != 2400 ||
+            sharpSecond.pixelColor(sharpSecond.width()/2, sharpSecond.height()/2).blue() < 240) return 104;
+        pdf.setSharp(false);
+        if (!awaitPdf(pdf) || pdf.sharp() || pdf.page() != 2 || QFile::exists(sharpSecondPath)) return 105;
+        const QImage normal(pdf.image().toLocalFile());
+        if (normal.isNull() || qMax(normal.width(), normal.height()) != 1600) return 106;
+        pdf.go(1);
+        if (!awaitPdf(pdf) || pdf.page() != 1) return 107;
         pdf.loadThumbnails(1);
         if (!awaitPdf(pdf) || pdf.thumbnailStart() != 1 || pdf.thumbnails().size() != 2 || pdf.page() != 1) return 51;
         QStringList thumbnailFiles;

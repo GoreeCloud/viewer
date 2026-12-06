@@ -10,6 +10,13 @@ class PdfProtocolTest {
         assertThrows(IllegalArgumentException::class.java) { PdfProtocol.validate(good(), 0, 10123, 123, 240) }
         assertThrows(IllegalArgumentException::class.java) { PdfProtocol.validate(thumb, 0, 10123, 123, 241) }
     }
+    @Test fun sharpFrameBounds() {
+        val sharp = good().apply { this[1] = 1846; this[2] = 2400 }
+        assertEquals(7384, PdfProtocol.validate(sharp, 0, 10123, 123, 2400).rowBytes)
+        assertThrows(IllegalArgumentException::class.java) { PdfProtocol.validate(sharp, 0, 10123, 123, 1600) }
+        assertThrows(IllegalArgumentException::class.java) { PdfProtocol.validate(good(), 0, 10123, 123, 2400) }
+        assertThrows(IllegalArgumentException::class.java) { PdfProtocol.validate(sharp.apply { this[2] = 2401 }, 0, 10123, 123, 2400) }
+    }
     @Test fun validFrame() { assertEquals(4924, PdfProtocol.validate(good(), 0, 10123, 123).rowBytes) }
     @Test fun rejectInvalidDimensions() {
         for (value in listOf(0, -1, 1601, Int.MAX_VALUE)) {

@@ -2,7 +2,7 @@
 
 **Open anything. Read beautifully. Stay in control.**
 
-A native, local-first universal document viewer for Linux and Android under development. The 0.1.0-alpha.9 development candidate provides bounded read-only UTF-8 text preview and trusted PDF page rendering on Linux and Android. Full PDF fidelity, untrusted-document security, Office rendering, annotations, OCR, comparison and optional secure ecosystem integrations remain planned.
+A native, local-first universal document viewer for Linux and Android under development. The 0.1.0-alpha.10 development candidate provides bounded read-only UTF-8 text preview and trusted PDF page rendering on Linux and Android. Full PDF fidelity, untrusted-document security, Office rendering, annotations, OCR, comparison and optional secure ecosystem integrations remain planned.
 
 ## Development candidate
 
@@ -12,7 +12,7 @@ A native, local-first universal document viewer for Linux and Android under deve
 - No document writes, required account, intended telemetry or persistent document library.
 - PDF navigation, direct page selection and display zoom via namespace-isolated asynchronous Poppler on Linux and isolated platform PdfRenderer service on Android. Trusted-document prototype only; comprehensive isolation and hostile-document qualification remain open. Local builds, synthetic physical Android rendering and offscreen Linux UI tests passed; no full visual or production acceptance.
 
-See [Alpha.9 continuous reading and qualification](docs/ALPHA9-CONTINUOUS-READING.md), [Alpha.8 scroll reading and qualification](docs/ALPHA8-SCROLL-READING.md), [Alpha.7 reading modes and qualification](docs/ALPHA7-READING-MODES.md), [Alpha.6 page navigation and qualification](docs/ALPHA6-PAGE-NAVIGATION.md), [Alpha.5 renderer resilience and qualification](docs/ALPHA5-RENDERER-RESILIENCE.md), [Alpha.4 Android isolation and qualification](docs/ALPHA4-ANDROID-ISOLATION.md), [Alpha.3 isolation and qualification](docs/ALPHA3-ISOLATION.md), [trusted PDF preview and exact evidence](docs/PDF-PREVIEW.md), [foundation and build instructions](docs/FOUNDATION.md), [qualification evidence](docs/QUALIFICATION.md), and [security boundaries](SECURITY.md). Clone with recursive submodules. No official packages or Stable/Anchor status.
+See [Alpha.10 sharp rendering and qualification](docs/ALPHA10-SHARP-RENDERING.md), [Alpha.9 continuous reading and qualification](docs/ALPHA9-CONTINUOUS-READING.md), [Alpha.8 scroll reading and qualification](docs/ALPHA8-SCROLL-READING.md), [Alpha.7 reading modes and qualification](docs/ALPHA7-READING-MODES.md), [Alpha.6 page navigation and qualification](docs/ALPHA6-PAGE-NAVIGATION.md), [Alpha.5 renderer resilience and qualification](docs/ALPHA5-RENDERER-RESILIENCE.md), [Alpha.4 Android isolation and qualification](docs/ALPHA4-ANDROID-ISOLATION.md), [Alpha.3 isolation and qualification](docs/ALPHA3-ISOLATION.md), [trusted PDF preview and exact evidence](docs/PDF-PREVIEW.md), [foundation and build instructions](docs/FOUNDATION.md), [qualification evidence](docs/QUALIFICATION.md), and [security boundaries](SECURITY.md). Clone with recursive submodules. No official packages or Stable/Anchor status.
 
 ## License
 

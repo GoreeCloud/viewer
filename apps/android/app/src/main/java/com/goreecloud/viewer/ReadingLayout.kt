@@ -8,7 +8,7 @@ internal object ReadingLayout {
     fun page(viewWidth: Float, viewHeight: Float, imageWidth: Int, imageHeight: Int,
              fitWidth: Boolean, zoom: Float): Size {
         require(viewWidth.isFinite() && viewHeight.isFinite() && viewWidth > 0 && viewHeight > 0)
-        require(imageWidth in 1..PdfPreview.MAX_SIDE && imageHeight in 1..PdfPreview.MAX_SIDE)
+        require(imageWidth in 1..PdfPreview.SHARP_SIDE && imageHeight in 1..PdfPreview.SHARP_SIDE)
         require(zoom.isFinite() && zoom in 1f..2f)
         val base = if (fitWidth) viewWidth / imageWidth
                    else minOf(viewWidth / imageWidth, viewHeight / imageHeight)

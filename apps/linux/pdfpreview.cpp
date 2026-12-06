@@ -16,7 +16,7 @@
 #include <QVariantMap>
 namespace {
 constexpr qint64 maxBytes = 16 * 1024 * 1024;
-constexpr int maxPages = 10000, maxSide = 1600;
+constexpr int maxPages = 10000, maxSide = 1600, sharpSide = 2400;
 struct Fd { int value; ~Fd() { if (value >= 0) ::close(value); } };
 }
 PdfPreview::PdfPreview(QObject *parent) : QObject(parent) {
@@ -37,7 +37,7 @@ void PdfPreview::stop() {
     delete old;
 }
 void PdfPreview::fail(const QString &message) {
-    stop(); resetThumbnails(); image_.clear(); name_.clear(); pages_ = 0; page_ = 0; directory_.reset();
+    stop(); resetThumbnails(); image_.clear(); name_.clear(); pages_ = 0; page_ = 0; rasterSide_ = maxSide; directory_.reset();
     status_ = message; emit changed();
 }
 void PdfPreview::clear() { fail("Select a trusted PDF."); }
@@ -113,28 +113,32 @@ void PdfPreview::open(const QUrl &url) {
         render(1);
     });
 }
-void PdfPreview::render(int target) {
-    if (!directory_ || busy() || target < 1 || target > pages_) return;
+void PdfPreview::render(int target, int side) {
+    if (!directory_ || busy() || target < 1 || target > pages_ || (side != maxSide && side != sharpSide)) return;
     const QString output = directory_->filePath(QStringLiteral("page-%1.png").arg(++serial_));
     const QString n = QString::number(target);
-    status_ = QStringLiteral("Rendering page %1…").arg(target);
-    start("/usr/bin/pdftoppm", {"-f", n, "-l", n, "-singlefile", "-scale-to", QString::number(maxSide), "-png", "/document.pdf"}, output, 12000,
-        [this, output, target](bool ok) {
+    status_ = side == sharpSide ? QStringLiteral("Rendering sharp page %1…").arg(target) : QStringLiteral("Rendering page %1…").arg(target);
+    start("/usr/bin/pdftoppm", {"-f", n, "-l", n, "-singlefile", "-scale-to", QString::number(side), "-png", "/document.pdf"}, output, 12000,
+        [this, output, target, side](bool ok) {
         QImageReader reader(output, "png");
         const QSize size = ok ? reader.size() : QSize();
-        if (!ok || !size.isValid() || size.width() > maxSide || size.height() > maxSide || QFileInfo(output).size() > maxBytes || reader.read().isNull()) {
+        if (!ok || !size.isValid() || size.width() > side || size.height() > side || qMax(size.width(), size.height()) != side || QFileInfo(output).size() > maxBytes || reader.read().isNull()) {
             QFile::remove(output);
             if (!ready()) { fail("Could not render PDF or sandbox unavailable. No unsafe fallback."); return; }
             status_ = "Page render failed; previous page retained."; emit changed(); return;
         }
-        const QString old = image_.toLocalFile(); image_ = QUrl::fromLocalFile(output); page_ = target;
+        const QString old = image_.toLocalFile(); image_ = QUrl::fromLocalFile(output); page_ = target; rasterSide_ = side;
         status_ = QStringLiteral("Read only · Page %1 of %2").arg(page_).arg(pages_);
         emit changed(); if (!old.isEmpty()) QFile::remove(old);
     });
 }
 void PdfPreview::go(int target) {
     if (busy() || !ready() || target == page_ || target < 1 || target > pages_) return;
-    render(target);
+    render(target, rasterSide_);
+}
+void PdfPreview::setSharp(bool enabled) {
+    if (busy() || !ready() || enabled == sharp()) return;
+    render(page_, enabled ? sharpSide : maxSide);
 }
 
 // A user-requested group of at most five small pages. Never parse a PDF in the UI process.
