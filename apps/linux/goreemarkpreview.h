@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QUrl>
 #include <QString>
+#include <QStringList>
 class GoreeMarkPreview final:public QObject{
  Q_OBJECT
  Q_PROPERTY(bool available READ available CONSTANT)
@@ -18,9 +19,11 @@ public:
  Q_INVOKABLE bool recognizes(const QUrl &url)const;
  Q_INVOKABLE void open(const QUrl &url);
  Q_INVOKABLE void clear();
+ Q_INVOKABLE void openProtected(const QUrl &document,const QUrl &identity,const QUrl &signature,const QUrl &publicKey,bool authenticate);
 signals:
  void changed();
 private:
+ void launch(const QStringList &args);
  QObject* current=nullptr;
  QString message,filename;
 };

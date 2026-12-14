@@ -15,6 +15,11 @@ ApplicationWindow {
         window.gmdMode=gmdPreview.recognizes(url)
         if(window.gmdMode) gmdPreview.open(url); else documentPreview.open(url)
     }
+    function openProtectedDocument(doc, identity, signature, key, authenticate) {
+        window.scrollMode=false; window.focusMode=false; window.pagesOpen=false; window.pdfMode=false
+        pdfPreview.clear(); documentPreview.clear(); window.gmdMode=true
+        gmdPreview.openProtected(doc, identity, signature, key, authenticate)
+    }
     property real zoom: 1.0
     property bool pagesOpen: false
     property bool focusMode: false
@@ -104,8 +109,48 @@ ApplicationWindow {
     }
     FileDialog {
         id: picker; title: "Open document"; fileMode: FileDialog.OpenFile
-        nameFilters: ["Documents (*.txt *.md *.markdown *.log *.gmd *.gmdx *.gmdx.age *.gmdx.sig)", "All files (*)"]
+        nameFilters: ["GoreeMark documents (*.gmd *.gmdx *.gmdx.age)", "Text documents (*.txt *.md *.markdown *.log)", "All files (*)"]
         onAccepted: window.openSelected(selectedFile)
+    }
+    FileDialog {
+        id: protectedPicker; title: "Choose protected GoreeMark package"; fileMode: FileDialog.OpenFile
+        nameFilters: ["GoreeMark packages (*.gmdx *.gmdx.age)"]
+        onAccepted: {
+            protectedDialog.document = selectedFile
+            protectedDialog.identity = ""; protectedDialog.signature = ""; protectedDialog.publicKey = ""
+            requireSigner.checked = true
+            protectedDialog.open()
+        }
+    }
+    FileDialog { id: identityPicker; title: "Select private age identity file"; onAccepted: protectedDialog.identity=selectedFile }
+    FileDialog { id: signaturePicker; title: "Select detached signature"; onAccepted: protectedDialog.signature=selectedFile }
+    FileDialog { id: keyPicker; title: "Select independently trusted signer public key"; onAccepted: protectedDialog.publicKey=selectedFile }
+    Dialog {
+        id: protectedDialog; objectName: "gmdProtectedDialog"; title: "Open protected GoreeMark"; anchors.centerIn: parent; modal: true
+        property url document: ""
+        property url identity: ""
+        property url signature: ""
+        property url publicKey: ""
+        readonly property bool encrypted: document.toString().toLowerCase().endsWith(".gmdx.age")
+        standardButtons: Dialog.Cancel
+        onClosed: { identity=""; signature=""; publicKey=""; document="" }
+        ColumnLayout {
+            width: Math.min(window.width-90,450)
+            Label { text: "Choose only keys you independently trust. Encryption does not establish sender identity."; wrapMode: Text.Wrap; textFormat: Text.PlainText; Layout.fillWidth:true }
+            CheckBox { id: requireSigner; objectName:"requireSigner"; text:"Require signer authentication"; enabled:protectedDialog.encrypted; checked:true }
+            Button { visible: protectedDialog.encrypted; text: protectedDialog.identity.toString() ? "Identity selected · change" : "Choose age identity"; Layout.fillWidth:true; onClicked:identityPicker.open() }
+            Button { visible: requireSigner.checked; text: protectedDialog.signature.toString() ? "Signature selected · change" : "Choose signature"; Layout.fillWidth:true; onClicked:signaturePicker.open() }
+            Button { visible: requireSigner.checked; text: protectedDialog.publicKey.toString() ? "Trusted public key selected · change" : "Choose trusted public key"; Layout.fillWidth:true; onClicked:keyPicker.open() }
+            Label { visible: !requireSigner.checked; text:"Sender will not be authenticated. Packages with known signature sidecars cannot use this mode."; wrapMode:Text.Wrap; Layout.fillWidth:true }
+            Button {
+                objectName:"confirmProtected"; text:"Verify and open"; Layout.fillWidth:true
+                enabled:(!protectedDialog.encrypted||protectedDialog.identity.toString()!=="")&&(!requireSigner.checked||(protectedDialog.signature.toString()!==""&&protectedDialog.publicKey.toString()!==""))
+                onClicked:{
+                    window.openProtectedDocument(protectedDialog.document,protectedDialog.identity,requireSigner.checked?protectedDialog.signature:"",requireSigner.checked?protectedDialog.publicKey:"",requireSigner.checked)
+                    protectedDialog.close()
+                }
+            }
+        }
     }
     FileDialog {
         id: pdfPicker; title: "Open trusted PDF"; fileMode: FileDialog.OpenFile
@@ -162,6 +207,7 @@ ApplicationWindow {
             RowLayout {
                 id: toolbar; anchors.fill: parent; anchors.margins: 10; spacing: 8
                 RoundedButton { text: "Open document"; Accessible.name: "Open local text or GoreeMark document"; onClicked: picker.open() }
+                RoundedButton { text: "Protected"; Accessible.name: "Open signed or encrypted GoreeMark"; visible:gmdPreview.available; onClicked:protectedPicker.open() }
                 RoundedButton { text: "Open PDF"; Accessible.name: "Open trusted PDF"; onClicked: trustDialog.open() }
                 Label { text: window.gmdMode && gmdPreview.name ? gmdPreview.name : window.pdfMode && pdfPreview.ready ? pdfPreview.name : documentPreview.ready ? documentPreview.name : "Viewer"; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true; color: window.roles.text }
                 RoundedButton { text: "Close"; enabled: window.gmdMode || documentPreview.ready || pdfPreview.ready || pdfPreview.busy; onClicked: { window.gmdMode=false; gmdPreview.clear(); documentPreview.clear(); pdfPreview.clear(); window.scrollMode = false; window.focusMode = false; window.pagesOpen = false; window.pdfMode = false } }

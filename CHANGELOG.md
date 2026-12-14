@@ -70,3 +70,6 @@
 
 ## GoreeMark integration candidate — 2026-12-14
 - Optional exact dev.13 native engine and Qt component embedding in Linux Viewer, local source and package opening, direct path handoff and explicit locked/sidecar denial. 11 local native CTest cases passed. No Android or production integration.
+
+## Protected GoreeMark viewing — 2026-12-14
+- Explicit native signer and identity selection, default signer authentication, separate encryption-only mode, locked/sidecar denial without fallback. 12 local CTest cases pass, including 11 synthetic protected admissions. GoreeMark first in development document picker; legacy access retained.
