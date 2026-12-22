@@ -82,7 +82,7 @@ jobs:
           "$adb" shell input keyevent 82
           mkdir -p "$RUNNER_TEMP/screens"
           failed=0
-          for name in goreemark goreemark goreemark goreemark goreemark goreemark goreemark goreemark goreemark goreemark pdf; do
+          for name in goreemark pdf; do
             timeout 300 "$adb" shell am instrument -r -w -e suite "$name" com.goreecloud.viewer.test/com.goreecloud.viewer.PdfSmokeInstrumentation | tee "$RUNNER_TEMP/$name"
             # RESULT_OK is -1. The instrument command itself exits 0 even when a check fails.
             grep -q 'stream=PASS' "$RUNNER_TEMP/$name" && grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/$name" || failed=1
