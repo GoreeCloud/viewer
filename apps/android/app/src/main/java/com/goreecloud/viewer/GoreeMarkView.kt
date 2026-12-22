@@ -32,6 +32,9 @@ internal fun GoreeMarkView(document: GoreeMarkDocument, modifier: Modifier = Mod
     }
 }
 
+/** Block text ends with the source line break, which would show as an empty line. */
+private fun trimmed(runs: List<GoreeMarkDocument.Run>): AnnotatedString = styled(runs).let { it.subSequence(0, it.text.trimEnd('\n').length) }
+
 internal fun styled(runs: List<GoreeMarkDocument.Run>): AnnotatedString = buildAnnotatedString {
     for (run in runs) withStyle(SpanStyle(
         fontWeight = if (run.bold) FontWeight.Bold else null,
@@ -58,9 +61,9 @@ private fun BlockView(block: GoreeMarkDocument.Block) {
     when (block) {
         is GoreeMarkDocument.Text -> when (block.kind) {
             "heading" -> Text(styled(block.runs), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-            "code" -> Section("") { Text(block.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium) }
+            "code" -> Section("") { Text(block.text.trimEnd('\n'), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium) }
             "text" -> Text(styled(block.runs), style = MaterialTheme.typography.bodyLarge)
-            else -> Section(block.kind.replaceFirstChar { it.uppercase() }) { Text(styled(block.runs), style = MaterialTheme.typography.bodyLarge) }
+            else -> Section(block.kind.replaceFirstChar { it.uppercase() }) { Text(trimmed(block.runs), style = MaterialTheme.typography.bodyLarge) }
         }
         GoreeMarkDocument.Rule -> HorizontalDivider()
         is GoreeMarkDocument.Form -> Section(block.title) { Text("Interactive form. Not available in this Android preview.", style = MaterialTheme.typography.bodyMedium) }

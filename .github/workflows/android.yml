@@ -84,7 +84,7 @@ jobs:
             # RESULT_OK is -1. The instrument command itself exits 0 even when a check fails.
             grep -q 'stream=PASS' "$RUNNER_TEMP/$name" && grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/$name" || failed=1
           done
-          for shot in home document-1 document-2 document-3 failure; do
+          for shot in home document-1 document-2 document-3 refused failure; do
             if "$adb" shell run-as com.goreecloud.viewer test -f "files/$shot.png"; then
               "$adb" exec-out run-as com.goreecloud.viewer cat "files/$shot.png" > "$RUNNER_TEMP/screens/$shot.png"
             fi

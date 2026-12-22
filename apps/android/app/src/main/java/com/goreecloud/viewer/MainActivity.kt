@@ -55,7 +55,7 @@ private fun Reader() {
     val scope = rememberCoroutineScope()
     var content by remember { mutableStateOf<String?>(null) }
     var goreeMark by remember { mutableStateOf<GoreeMarkDocument?>(null) }
-    var status by remember { mutableStateOf("Open a local UTF-8 text document.") }
+    var status by remember { mutableStateOf("Open a local GoreeMark, text or PDF document.") }
     var loading by remember { mutableStateOf(false) }
     var pdfJob by remember { mutableStateOf<Job?>(null) }
     var query by remember { mutableStateOf("") }

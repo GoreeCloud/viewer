@@ -3,20 +3,16 @@ package com.goreecloud.viewer
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.Surface
-import androidx.compose.ui.Modifier
-import com.goreecloud.ui.material3.GoreeAccent
-import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
 import java.io.File
 import java.nio.ByteBuffer
 
@@ -57,6 +53,21 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
         }
         return await(text)
     }
+    private fun press(text: String) {
+        val button = generateSequence(await(text)) { it.parent }.first { it.isClickable }
+        check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+    private val stored = mutableListOf<Uri>()
+    private fun store(name: String, bytes: ByteArray): Uri {
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name); put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+        }
+        val uri = checkNotNull(targetContext.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
+        stored += uri
+        checkNotNull(targetContext.contentResolver.openOutputStream(uri)).use { it.write(bytes) }
+        return uri
+    }
+    private fun clean() { stored.forEach { targetContext.contentResolver.delete(it, null, null) }; stored.clear() }
     private fun capture(name: String) {
         host.waitForIdleSync(); SystemClock.sleep(500)
         val shot = checkNotNull(uiAutomation.takeScreenshot())
@@ -95,15 +106,16 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             step = "home screen"
             val activity = host.startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
             await("Open GoreeMark"); capture("home.png")
-            step = "document screen"
-            val document = GoreeMarkDocument.decode(first.bytes)
-            host.runOnMainSync {
-                activity.setContent {
-                    GoreeCloudExpressiveTheme(accent = GoreeAccent.Iris, reduceMotion = true) {
-                        Surface(Modifier.fillMaxSize()) { GoreeMarkView(document, Modifier.safeDrawingPadding()) }
-                    }
-                }
+            step = "opening through the button"
+            // Real stored files behind content URIs. Only the system picker screen is answered for the user.
+            var next = store("viewer-synthetic.gmd", source)
+            val picker = object : Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                    if (intent.action == Intent.ACTION_OPEN_DOCUMENT) Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(next)) else null
             }
+            host.addMonitor(picker)
+            press("Open GoreeMark")
+            await("not authenticated"); await("Read only")
             val heading = await("Family learning")
             check(heading.isHeading) { "Heading is not announced as a heading." }
             capture("document-1.png")
@@ -111,17 +123,24 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             scrollTo("Science: 20"); capture("document-2.png")
             step = "quiz"
             check(find("Answer: Second") == null)
-            val show = scrollTo("Show answer")
-            val button = generateSequence(show) { it.parent }.first { it.isClickable }
-            check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            scrollTo("Show answer"); press("Show answer")
             await("Answer: Second")
             step = "end"
             scrollTo("Not available in this Android preview"); scrollTo("The end."); capture("document-3.png")
+            step = "refused file clears the screen"
+            next = store("viewer-synthetic.txt", "# Not GoreeMark".toByteArray())
+            press("Open GoreeMark")
+            await("This is not a valid GoreeMark document.")
+            check(find("The end.") == null) { "Previous document is still shown." }
+            capture("refused.png")
+            host.removeMonitor(picker)
             host.runOnMainSync { activity.finish() }
-            result.putString("stream", "PASS: isolated worker, desktop model parity, refusal and recovery, frame faults, no engine in app process, unchanged source, cleanup, native screen, heading semantics, scrolling and quiz.\n")
+            clean()
+            result.putString("stream", "PASS: isolated worker, desktop model parity, refusal and recovery, frame faults, no engine in app process, unchanged source, cleanup, opening a stored file from the button, heading semantics, scrolling, quiz and refused file.\n")
             host.finish(Activity.RESULT_OK, result)
         } catch (e: Throwable) {
             runCatching { capture("failure.png") }
+            runCatching { clean() }
             result.putString("stream", "FAIL at $step: " + e.javaClass.simpleName + ": " + (e.message ?: "") + "\n")
             host.finish(Activity.RESULT_CANCELED, result)
         }
