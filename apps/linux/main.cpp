@@ -255,6 +255,29 @@ int main(int argc, char **argv) {
                 });
             });
         });
+    } else if (app.arguments().contains("--goreemark-protected-test")) {
+        const auto args=app.arguments();
+        if(args.size()!=8||!gmd.available())return 136;
+        auto *window=qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        auto url=[](const QString &p){return p=="-"?QUrl():QUrl::fromLocalFile(p);};
+        const bool authenticate=args[6]=="auth";
+        const bool expect=args[7]=="pass";
+        if(!window||!QMetaObject::invokeMethod(window,"openProtectedDocument",
+          Q_ARG(QVariant,QVariant(url(args[2]))),Q_ARG(QVariant,QVariant(url(args[3]))),
+          Q_ARG(QVariant,QVariant(url(args[4]))),Q_ARG(QVariant,QVariant(url(args[5]))),
+          Q_ARG(QVariant,QVariant(authenticate))))return 137;
+        QTimer::singleShot(1200,&app,[&app,&gmd,window,expect,authenticate]{
+            auto *c=gmd.controller();
+            if(!expect){
+                bool denied=!c?!gmd.status().isEmpty():!c->property("ready").toBool()&&!c->property("busy").toBool()&&c->property("documentModel").toMap().isEmpty()&&!c->property("error").toString().isEmpty();
+                app.exit(denied?0:138);return;
+            }
+            if(!c||!c->property("ready").toBool()||!window->property("gmdMode").toBool()){app.exit(139);return;}
+            const auto trust=c->property("trust").toString();
+            if(authenticate?!trust.contains("Authenticated signer SHA256:"):!trust.contains("sender not authenticated")){app.exit(140);return;}
+            if(!findVisual(window->contentItem(),"openForm_1")||window->grabWindow().isNull()){app.exit(141);return;}
+            gmd.clear();app.exit(0);
+        });
     } else if (app.arguments().contains("--goreemark-denial-test")) {
         const auto args=app.arguments();
         const int i=args.indexOf("--goreemark-denial-test");
