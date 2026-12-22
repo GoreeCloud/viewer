@@ -6,3 +6,5 @@
 /apps/android/local.properties
 *.apk
 *.aab
+/engines/goreemark/target/
+/engines/goreemark/out/

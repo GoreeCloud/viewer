@@ -1,6 +1,6 @@
 # Native GoreeMark integration — development candidate
 
-Founder direction, 2026-12-14: GoreeMark should be viewable natively throughout GoreeCloud. The canonical engine and native components are owned by GoreeCloud/goreemark, not forked into each consumer. Viewer is the first Linux consumer; Android, Drive, Work, UCLI Documentor, OpenCloud file workflows and OS integrations require separate adoption and verification. No document conversion is required for the native Linux embedding.
+Founder direction, 2026-12-14: GoreeMark should be viewable natively throughout GoreeCloud. The canonical engine and native components are owned by GoreeCloud/goreemark, not forked into each consumer. Viewer is the first Linux and Android consumer; Drive, Work, UCLI Documentor, OpenCloud file workflows and OS integrations require separate adoption and verification. No document conversion is required for the native Linux embedding.
 
 ## Build
 
@@ -49,3 +49,32 @@ The Open document picker lists GoreeMark first in this development build, while 
 Set GOREEMARK_AGE_KEYGEN to the absolute path of an independently qualified age-keygen for synthetic local protected tests. The local Qt suite passed 12/12 including 11 admission scenarios, with actual embedded presentation and trust labels on success and cleared model on denial. Test uses the application protected-open QML entry point, not full manual/native file chooser interaction. No production identities or private documents.
 
 Founder direction makes GoreeMark mandatory first-class default at verified Candidate, retaining legacy access. This is a development preference, not activation of the ecosystem migration gate. No system file associations, production changes or default-handler installation.
+
+## Android source viewing — December 22
+
+The Android app opens local `.gmd` source read-only in native Compose. **Open GoreeMark** uses the system file picker. A document must start with the GoreeMark 0.1 profile marker and be at most 256 KiB; anything else gets a plain message and is never shown as partly read content.
+
+- One engine: `engines/goreemark` links GoreeMark 0.1.0-dev.39 (`072c53a4be9002701b0258a204bbee64fc3a11f8`) and returns the same viewer model as the desktop command `goreemark preview-source`. The committed `goreemark.json` fixture is that command's output at that revision, and the tests require identical bytes.
+- Isolation: the engine is loaded only in a non-exported, one-document `isolatedProcess` service with no network permission. Input is a read-only, unlinked snapshot. Output is one length-checked frame read under a deadline. There is no in-process fallback.
+- Presentation: every source block kind has a native view. Unknown or malformed replies reject the whole document. Links are shown as text and never opened. Forms show a notice instead of controls. Pictures show their description because source files carry no image data.
+- Trust: the screen says the source is local and not authenticated.
+
+Not available on Android: `.gmdx` packages, encrypted files, signatures, document identity checks, editing, interactive forms, file associations and opening from other apps. These are unsupported, not hidden failures.
+
+### Build
+
+```sh
+rustup target add --toolchain 1.99.1 aarch64-linux-android x86_64-linux-android
+ANDROID_NDK_ROOT=/absolute/ndk engines/goreemark/build.sh android
+JAVA_HOME=/absolute/jdk-21 engines/goreemark/build.sh host   # only for JVM tests
+```
+
+Then build `apps/android` as before. Without the first step the app still builds and reports that GoreeMark is unavailable. `.github/workflows/android.yml` builds both ABIs, runs the JVM tests with no skips allowed, and runs the GoreeMark and PDF device checks in a hosted Android 15 emulator.
+
+### Replacement by Codi
+
+The first-party priority policy makes Codi the preferred language. Codi's Phase 3 gate, one GoreeMark parser source on Android, web and Linux with real-device testing, has not started. Until it passes, this Rust and C bridge is the temporary implementation. It is kept small so that only `engines/goreemark` changes when the parser moves.
+
+### Limits
+
+Synthetic documents only. A hosted emulator is not a physical phone. TalkBack use, large text, tablets, 32-bit devices, hostile-document review and release signing remain open. The Linux embedding above still pins dev.13.

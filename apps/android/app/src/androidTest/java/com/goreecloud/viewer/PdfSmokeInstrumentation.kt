@@ -11,7 +11,8 @@ import java.nio.ByteBuffer
 
 /** Physical-device synthetic rendering check. No personal documents. */
 class PdfSmokeInstrumentation : Instrumentation() {
-    override fun onCreate(arguments: Bundle?) { super.onCreate(arguments); start() }
+    private var goreeMark = false
+    override fun onCreate(arguments: Bundle?) { goreeMark = arguments?.getString("suite") == "goreemark"; super.onCreate(arguments); start() }
     private fun frame(extra: Boolean = false): ByteArray {
         val fields = intArrayOf(PdfProtocol.MAGIC, 1, 1, 0, 2, Process.myUid() + 1,
             Process.myPid() + 1, PdfProtocol.REQUIRED_FLAGS, 0xffff0000.toInt())
@@ -51,6 +52,7 @@ class PdfSmokeInstrumentation : Instrumentation() {
         recovered.bitmap.recycle()
     }
     override fun onStart() {
+        if (goreeMark) return GoreeMarkChecks(this).run()
         val result = Bundle()
         try {
             pipeFaults()

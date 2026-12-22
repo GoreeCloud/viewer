@@ -13,11 +13,8 @@ import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import android.os.Process
-import android.system.Os
-import android.system.OsConstants
 import android.system.ErrnoException
 import android.util.Log
-import java.io.File
 import java.io.DataOutputStream
 import java.nio.ByteBuffer
 
@@ -45,26 +42,7 @@ class PdfRenderService : Service() {
         ParcelFileDescriptor.AutoCloseOutputStream(output).use { raw ->
             try {
                 val renderer = try {
-                    // Verify the received descriptor is read-only and a bounded regular snapshot.
-                    val flags = Os.fcntlInt(input.fileDescriptor, OsConstants.F_GETFL, 0)
-                    val stat = Os.fstat(input.fileDescriptor)
-                    require(flags and OsConstants.O_ACCMODE == OsConstants.O_RDONLY)
-                    require(OsConstants.S_ISREG(stat.st_mode) && stat.st_size in 5L..PdfPreview.MAX_BYTES.toLong())
-                    // Do not read any private file. A read-open of the app-private directory
-                    // must be denied by the isolated worker's OS permissions.
-                    val privateDir = requireNotNull(message.data.getString("privateDir"))
-                    require(File(privateDir).name == packageName &&
-                        (privateDir == "/data/data/$packageName" ||
-                         Regex("/data/user/[0-9]+/" + Regex.escape(packageName)).matches(privateDir)))
-                    val denied = try {
-                        val fd = Os.open(privateDir, OsConstants.O_RDONLY, 0)
-                        Os.close(fd)
-                        false
-                    } catch (e: ErrnoException) {
-                        // Android may hide the app directory entirely in the isolated mount namespace.
-                        e.errno == OsConstants.EACCES || e.errno == OsConstants.EPERM || e.errno == OsConstants.ENOENT
-                    }
-                    require(denied)
+                    IsolatedBoundary.check(input, 5L..PdfPreview.MAX_BYTES.toLong(), message.data.getString("privateDir"), packageName)
                     PdfRenderer(input)
                 } catch (e: Exception) {
                     // No document path or content in the diagnostic.

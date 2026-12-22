@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.goreecloud.viewer
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.ContentValues
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.os.Process
+import android.os.SystemClock
+import android.provider.MediaStore
+import android.view.WindowInsetsController
+import android.view.accessibility.AccessibilityNodeInfo
+import java.io.File
+import java.nio.ByteBuffer
+
+/** Synthetic isolation, model parity, refusal and on-screen checks. No personal documents. */
+internal class GoreeMarkChecks(private val host: Instrumentation) {
+    private var step = "start"
+    private val targetContext = host.targetContext
+    private val uiAutomation = host.uiAutomation
+
+    private fun frame(length: Int, body: ByteArray, flags: Int = PdfProtocol.REQUIRED_FLAGS): Result<IsolatedGoreeMarkClient.Model> {
+        val header = ByteBuffer.allocate(20)
+        intArrayOf(GoreeMarkProtocol.MAGIC, length, Process.myUid() + 1, Process.myPid() + 1, flags).forEach { header.putInt(it) }
+        val pipe = ParcelFileDescriptor.createPipe()
+        return pipe[0].use { read ->
+            ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { it.write(header.array() + body) }
+            runCatching { IsolatedGoreeMarkClient.readFrame(read.fileDescriptor, 1000) }
+        }
+    }
+    // Compose does not implement the framework text search, so walk the exposed nodes.
+    private fun first(node: AccessibilityNodeInfo?, match: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        if (node == null || match(node)) return node
+        for (i in 0 until node.childCount) first(node.getChild(i), match)?.let { return it }
+        return null
+    }
+    private fun find(text: String): AccessibilityNodeInfo? = first(uiAutomation.rootInActiveWindow) {
+        it.isVisibleToUser && (it.text?.contains(text) == true || it.contentDescription?.contains(text) == true)
+    }
+    private fun await(text: String): AccessibilityNodeInfo {
+        val end = SystemClock.elapsedRealtime() + 15000
+        while (SystemClock.elapsedRealtime() < end) { find(text)?.let { return it }; SystemClock.sleep(200) }
+        error("Not on screen: $text")
+    }
+    /** Page through the document, turning back at either end. */
+    private fun scrollTo(text: String): AccessibilityNodeInfo {
+        var forward = true
+        repeat(40) {
+            find(text)?.let { return it }
+            val list = first(uiAutomation.rootInActiveWindow) { it.isScrollable }
+            val moved = list?.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+            if (moved != true) forward = !forward
+            // Never scroll again while the last scroll is still moving.
+            runCatching { uiAutomation.waitForIdle(500, 5000) }
+        }
+        return await(text)
+    }
+    private fun press(text: String) {
+        val button = generateSequence(await(text)) { it.parent }.first { it.isClickable }
+        check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+    private val stored = mutableListOf<Uri>()
+    private fun store(name: String, bytes: ByteArray): Uri {
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name); put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+        }
+        val uri = checkNotNull(targetContext.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
+        stored += uri
+        checkNotNull(targetContext.contentResolver.openOutputStream(uri)).use { it.write(bytes) }
+        return uri
+    }
+    private fun clean() { stored.forEach { targetContext.contentResolver.delete(it, null, null) }; stored.clear() }
+    private fun capture(name: String) {
+        host.waitForIdleSync(); SystemClock.sleep(500)
+        val shot = checkNotNull(uiAutomation.takeScreenshot())
+        File(targetContext.filesDir, name).outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        shot.recycle()
+    }
+    fun run() {
+        val result = Bundle()
+        try {
+            step = "worker and parity"
+            val source = host.context.assets.open("goreemark.gmd").use { it.readBytes() }
+            val expected = host.context.assets.open("goreemark.json").use { it.readBytes() }
+            val before = source.copyOf()
+            val first = IsolatedGoreeMarkClient.preview(targetContext, source)
+            check(first.bytes.contentEquals(expected)) { "Model differs from desktop." }
+            check(first.workerUid != Process.myUid() && first.workerPid != Process.myPid())
+            check(first.workerUid % 100000 in 90000..99999) { "Worker is not isolated." } // Android isolated UID ranges
+            step = "refusal and recovery"
+            for (bad in listOf("# Markdown", "<!-- goreemark:9.9 -->\n", "<!-- goreemark:0.1 -->\n```gmd:unknown\nx\n```\n"))
+                check(runCatching { IsolatedGoreeMarkClient.preview(targetContext, bad.toByteArray()) }.exceptionOrNull() is IsolatedGoreeMarkClient.Refused)
+            check(runCatching { IsolatedGoreeMarkClient.preview(targetContext, source + 0xff.toByte()) }.exceptionOrNull() is IsolatedGoreeMarkClient.Refused)
+            check(runCatching { IsolatedGoreeMarkClient.preview(targetContext, ByteArray(GoreeMarkProtocol.MAX_SOURCE + 1)) }.exceptionOrNull() is IllegalArgumentException)
+            val again = IsolatedGoreeMarkClient.preview(targetContext, source)
+            check(again.bytes.contentEquals(expected) && again.workerPid != first.workerPid) { "Worker was reused." }
+            step = "frame faults"
+            check(frame(3, byteArrayOf(1, 2, 3)).getOrThrow().bytes.size == 3)
+            check(frame(0, byteArrayOf()).exceptionOrNull() is IsolatedGoreeMarkClient.Refused)
+            check(frame(3, byteArrayOf(1)).exceptionOrNull()?.message == "Incomplete renderer response.")
+            check(frame(1, byteArrayOf(1, 2)).exceptionOrNull()?.message == "Unexpected renderer data.")
+            check(frame(Int.MAX_VALUE, byteArrayOf()).exceptionOrNull() is IllegalArgumentException)
+            check(frame(1, byteArrayOf(1), flags = 0).exceptionOrNull() is IllegalArgumentException)
+            step = "app process stays clean"
+            check(File("/proc/self/maps").readText().contains("viewer_goreemark").not()) { "Engine loaded in the app process." }
+            check(source.contentEquals(before))
+            check(targetContext.cacheDir.listFiles()?.none { it.name.startsWith("viewer-gmd-") } == true)
+            step = "home screen"
+            val activity = host.startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+            await("Open GoreeMark"); capture("home.png")
+            var lightBar = false
+            host.runOnMainSync {
+                lightBar = checkNotNull(activity.window.insetsController).systemBarsAppearance and WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS != 0
+            }
+            check(lightBar) { "Status bar icons are not readable on the light theme." }
+            step = "opening through the button"
+            // Real stored files behind content URIs. Only the system picker screen is answered for the user.
+            var next = store("viewer-synthetic.gmd", source)
+            val picker = object : Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                    if (intent.action == Intent.ACTION_OPEN_DOCUMENT) Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(next)) else null
+            }
+            host.addMonitor(picker)
+            press("Open GoreeMark")
+            await("not authenticated"); await("Read only")
+            val heading = await("Family learning")
+            check(heading.isHeading) { "Heading is not announced as a heading." }
+            capture("document-1.png")
+            step = "scrolling"
+            scrollTo("Science: 20"); capture("document-2.png")
+            step = "quiz"
+            check(find("Answer: Second") == null)
+            scrollTo("Show answer"); press("Show answer")
+            scrollTo("Answer: Second")
+            step = "end"
+            scrollTo("Not available in this Android preview"); scrollTo("The end."); capture("document-3.png")
+            step = "refused file clears the screen"
+            next = store("viewer-synthetic.txt", "# Not GoreeMark".toByteArray())
+            press("Open GoreeMark")
+            await("This is not a valid GoreeMark document.")
+            check(find("The end.") == null) { "Previous document is still shown." }
+            capture("refused.png")
+            host.removeMonitor(picker)
+            host.runOnMainSync { activity.finish() }
+            clean()
+            result.putString("stream", "PASS: isolated worker, desktop model parity, refusal and recovery, frame faults, no engine in app process, unchanged source, cleanup, opening a stored file from the button, heading semantics, scrolling, quiz and refused file.\n")
+            host.finish(Activity.RESULT_OK, result)
+        } catch (e: Throwable) {
+            runCatching { capture("failure.png") }
+            runCatching { clean() }
+            result.putString("stream", "FAIL at $step: " + e.javaClass.simpleName + ": " + (e.message ?: "") + "\n")
+            host.finish(Activity.RESULT_CANCELED, result)
+        }
+    }
+}
