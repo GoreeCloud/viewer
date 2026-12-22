@@ -12,6 +12,7 @@ import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.view.WindowInsetsController
 import android.view.accessibility.AccessibilityNodeInfo
 import java.io.File
 import java.nio.ByteBuffer
@@ -111,6 +112,11 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             step = "home screen"
             val activity = host.startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
             await("Open GoreeMark"); capture("home.png")
+            var lightBar = false
+            host.runOnMainSync {
+                lightBar = checkNotNull(activity.window.insetsController).systemBarsAppearance and WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS != 0
+            }
+            check(lightBar) { "Status bar icons are not readable on the light theme." }
             step = "opening through the button"
             // Real stored files behind content URIs. Only the system picker screen is answered for the user.
             var next = store("viewer-synthetic.gmd", source)

@@ -77,3 +77,4 @@
 ## 0.1.0-alpha.11 — development candidate (2026-12-22)
 - Android opens local GoreeMark source read-only in native Compose, using the shared Rust engine at dev.39 in a one-document isolated process. No packages, encryption, signatures, editing or interactive forms on Android.
 - Hosted Android job builds arm64-v8a and x86_64, runs unit tests and runs the GoreeMark and PDF device checks in an emulator.
+- Android status bar icons now follow the light or dark theme.
