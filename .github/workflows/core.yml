@@ -1,0 +1,19 @@
+name: Viewer core
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustc --version
+      - run: cargo test --locked --offline
+      - run: cargo fmt --all -- --check
+      - name: Verify shared synthetic PDF fixture
+        run: |
+          python3 -B tests/pdf_fixture.py "$RUNNER_TEMP/viewer-synthetic.pdf"
+          cmp "$RUNNER_TEMP/viewer-synthetic.pdf" apps/android/app/src/androidTest/assets/synthetic.pdf
+          echo "5d06bf0d23cd0f35e9b12cc12295bc819186e19fd325076ec7eea6f1d77dfaf1  $RUNNER_TEMP/viewer-synthetic.pdf" | sha256sum -c -
