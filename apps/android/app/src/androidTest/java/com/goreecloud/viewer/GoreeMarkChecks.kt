@@ -21,9 +21,10 @@ import java.io.File
 import java.nio.ByteBuffer
 
 /** Synthetic isolation, model parity, refusal and on-screen checks. No personal documents. */
-class GoreeMarkInstrumentation : Instrumentation() {
+internal class GoreeMarkChecks(private val host: Instrumentation) {
     private var step = "start"
-    override fun onCreate(arguments: Bundle?) { super.onCreate(arguments); start() }
+    private val targetContext = host.targetContext
+    private val uiAutomation = host.uiAutomation
 
     private fun frame(length: Int, body: ByteArray, flags: Int = PdfProtocol.REQUIRED_FLAGS): Result<IsolatedGoreeMarkClient.Model> {
         val header = ByteBuffer.allocate(20)
@@ -55,17 +56,17 @@ class GoreeMarkInstrumentation : Instrumentation() {
         return await(text)
     }
     private fun capture(name: String) {
-        waitForIdleSync(); SystemClock.sleep(500)
+        host.waitForIdleSync(); SystemClock.sleep(500)
         val shot = checkNotNull(uiAutomation.takeScreenshot())
         File(targetContext.filesDir, name).outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
         shot.recycle()
     }
-    override fun onStart() {
+    fun run() {
         val result = Bundle()
         try {
             step = "worker and parity"
-            val source = context.assets.open("goreemark.gmd").use { it.readBytes() }
-            val expected = context.assets.open("goreemark.json").use { it.readBytes() }
+            val source = host.context.assets.open("goreemark.gmd").use { it.readBytes() }
+            val expected = host.context.assets.open("goreemark.json").use { it.readBytes() }
             val before = source.copyOf()
             val first = IsolatedGoreeMarkClient.preview(targetContext, source)
             check(first.bytes.contentEquals(expected)) { "Model differs from desktop." }
@@ -90,11 +91,11 @@ class GoreeMarkInstrumentation : Instrumentation() {
             check(source.contentEquals(before))
             check(targetContext.cacheDir.listFiles()?.none { it.name.startsWith("viewer-gmd-") } == true)
             step = "home screen"
-            val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+            val activity = host.startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
             await("Open GoreeMark"); capture("home.png")
             step = "document screen"
             val document = GoreeMarkDocument.decode(first.bytes)
-            runOnMainSync {
+            host.runOnMainSync {
                 activity.setContent {
                     GoreeCloudExpressiveTheme(accent = GoreeAccent.Iris, reduceMotion = true) {
                         Surface(Modifier.fillMaxSize()) { GoreeMarkView(document, Modifier.safeDrawingPadding()) }
@@ -113,12 +114,12 @@ class GoreeMarkInstrumentation : Instrumentation() {
             await("Answer: Second")
             step = "end"
             scrollTo("Not available in this Android preview"); scrollTo("The end."); capture("document-3.png")
-            runOnMainSync { activity.finish() }
+            host.runOnMainSync { activity.finish() }
             result.putString("stream", "PASS: isolated worker, desktop model parity, refusal and recovery, frame faults, no engine in app process, unchanged source, cleanup, native screen, heading semantics, scrolling and quiz.\n")
-            finish(Activity.RESULT_OK, result)
+            host.finish(Activity.RESULT_OK, result)
         } catch (e: Throwable) {
             result.putString("stream", "FAIL at $step: " + e.javaClass.simpleName + ": " + (e.message ?: "") + "\n")
-            finish(Activity.RESULT_CANCELED, result)
+            host.finish(Activity.RESULT_CANCELED, result)
         }
     }
 }

@@ -69,7 +69,7 @@ ANDROID_NDK_ROOT=/absolute/ndk engines/goreemark/build.sh android
 JAVA_HOME=/absolute/jdk-21 engines/goreemark/build.sh host   # only for JVM tests
 ```
 
-Then build `apps/android` as before. Without the first step the app still builds and reports that GoreeMark is unavailable. `.github/workflows/android.yml` builds both ABIs, runs the JVM tests with no skips allowed, and runs both instrumentations in a hosted Android 15 emulator.
+Then build `apps/android` as before. Without the first step the app still builds and reports that GoreeMark is unavailable. `.github/workflows/android.yml` builds both ABIs, runs the JVM tests with no skips allowed, and runs the GoreeMark and PDF device checks in a hosted Android 15 emulator.
 
 ### Replacement by Codi
 
