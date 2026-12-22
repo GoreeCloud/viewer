@@ -59,11 +59,19 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"; adb="$ANDROID_HOME/platform-tools/adb"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
           image="system-images;android-35;default;x86_64"
           yes | "$tools/sdkmanager" emulator "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd -n viewer -k "$image" -d pixel_6 > /dev/null
           "$ANDROID_HOME/emulator/emulator" -avd viewer -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 300 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+          emulator=$!
+          booted=0
+          for _ in $(seq 150); do
+            if [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then booted=1; break; fi
+            kill -0 "$emulator" 2>/dev/null || break
+            sleep 2
+          done
+          if [ "$booted" != 1 ]; then tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; fi
           out=apps/android/app/build/outputs/apk
           "$adb" install "$out/debug/app-debug.apk"
           "$adb" install "$out/androidTest/debug/app-debug-androidTest.apk"
