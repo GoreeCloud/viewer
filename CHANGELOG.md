@@ -67,3 +67,6 @@
 - Opt-in 2400 px isolated single-page Sharp raster profile, 1600 px Standard and rolling cache retained.
 - Quality control and Linux Ctrl+2 shortcut; preserve previous page on failed render.
 - Linux 9/9, Rust 4/4, Android 19/19 and physical Sharp/Standard regression passed. No official release.
+
+## GoreeMark integration candidate — 2026-12-14
+- Optional exact dev.13 native engine and Qt component embedding in Linux Viewer, local source and package opening, direct path handoff and explicit locked/sidecar denial. 11 local native CTest cases passed. No Android or production integration.

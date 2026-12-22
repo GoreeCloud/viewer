@@ -17,3 +17,6 @@ See [Alpha.10 sharp rendering and qualification](docs/ALPHA10-SHARP-RENDERING.md
 ## License
 
 Original Viewer source is licensed under the GNU General Public License, version 3 or (at your option) any later version (SPDX: GPL-3.0-or-later). See [LICENSE](LICENSE). Third-party code and assets retain their respective licenses. GC UI is a separately licensed MIT submodule; system/platform PDF renderers are invoked without bundling upstream code; redistribution qualification remains open.
+
+## Native GoreeMark embedding (development)
+Optional Linux integration directly reuses the pinned GoreeMark native QML components and Rust engine for local .gmd and .gmdx viewing and interactive forms. See [GoreeMark integration](docs/GOREEMARK.md) for build, trust, evidence and outstanding platform adoption. No default-handler installation or release.

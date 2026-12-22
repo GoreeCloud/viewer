@@ -6,8 +6,15 @@ import QtQuick.Dialogs
 ApplicationWindow {
     id: window
     width: 980; height: 700; minimumWidth: 390; minimumHeight: 360; visible: true
-    title: pdfMode && pdfPreview.ready ? pdfPreview.name + " — Viewer" : documentPreview.ready ? documentPreview.name + " — Viewer" : "GoreeCloud Viewer"
+    title: gmdMode && gmdPreview.name ? gmdPreview.name + " — Viewer" : pdfMode && pdfPreview.ready ? pdfPreview.name + " — Viewer" : documentPreview.ready ? documentPreview.name + " — Viewer" : "GoreeCloud Viewer"
     property bool pdfMode: false
+    property bool gmdMode: false
+    function openSelected(url) {
+        window.scrollMode=false; window.focusMode=false; window.pagesOpen=false; window.pdfMode=false
+        pdfPreview.clear(); documentPreview.clear(); gmdPreview.clear()
+        window.gmdMode=gmdPreview.recognizes(url)
+        if(window.gmdMode) gmdPreview.open(url); else documentPreview.open(url)
+    }
     property real zoom: 1.0
     property bool pagesOpen: false
     property bool focusMode: false
@@ -97,13 +104,13 @@ ApplicationWindow {
     }
     FileDialog {
         id: picker; title: "Open document"; fileMode: FileDialog.OpenFile
-        nameFilters: ["Text documents (*.txt *.md *.markdown *.log)", "All files (*)"]
-        onAccepted: { window.scrollMode = false; window.focusMode = false; window.pagesOpen = false; window.pdfMode = false; pdfPreview.clear(); documentPreview.open(selectedFile) }
+        nameFilters: ["Documents (*.txt *.md *.markdown *.log *.gmd *.gmdx *.gmdx.age *.gmdx.sig)", "All files (*)"]
+        onAccepted: window.openSelected(selectedFile)
     }
     FileDialog {
         id: pdfPicker; title: "Open trusted PDF"; fileMode: FileDialog.OpenFile
         nameFilters: ["PDF documents (*.pdf)"]
-        onAccepted: { documentPreview.clear(); window.scrollMode = false; window.focusMode = false; window.pagesOpen = false; window.pdfMode = true; window.resetView(); pdfPreview.open(selectedFile) }
+        onAccepted: { gmdPreview.clear(); window.gmdMode=false; documentPreview.clear(); window.scrollMode = false; window.focusMode = false; window.pagesOpen = false; window.pdfMode = true; window.resetView(); pdfPreview.open(selectedFile) }
     }
     Dialog {
         id: trustDialog; title: "Trusted PDF preview"
@@ -132,7 +139,7 @@ ApplicationWindow {
         }
     }
     Shortcut { sequences: [StandardKey.Open]; onActivated: picker.open() }
-    Shortcut { sequences: [StandardKey.Find]; enabled: !window.pdfMode; onActivated: query.forceActiveFocus() }
+    Shortcut { sequences: [StandardKey.Find]; enabled: !window.pdfMode && !window.gmdMode; onActivated: query.forceActiveFocus() }
     Shortcut { sequence: "Ctrl+0"; enabled: window.pdfMode && pdfPreview.ready && !window.scrollMode; onActivated: window.setFit(false) }
     Shortcut { sequence: "Ctrl+1"; enabled: window.pdfMode && pdfPreview.ready && !window.scrollMode; onActivated: window.setFit(true) }
     Shortcut { sequence: "Ctrl+2"; enabled: window.pdfMode && pdfPreview.ready && !window.scrollMode && !pdfPreview.busy; onActivated: pdfPreview.setSharp(!pdfPreview.sharp) }
@@ -154,10 +161,10 @@ ApplicationWindow {
             radius: 18; color: window.roles.surface; border.color: window.roles["outline-soft"]
             RowLayout {
                 id: toolbar; anchors.fill: parent; anchors.margins: 10; spacing: 8
-                RoundedButton { text: "Open text"; Accessible.name: "Open local text document"; onClicked: picker.open() }
+                RoundedButton { text: "Open document"; Accessible.name: "Open local text or GoreeMark document"; onClicked: picker.open() }
                 RoundedButton { text: "Open PDF"; Accessible.name: "Open trusted PDF"; onClicked: trustDialog.open() }
-                Label { text: window.pdfMode && pdfPreview.ready ? pdfPreview.name : documentPreview.ready ? documentPreview.name : "Viewer"; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true; color: window.roles.text }
-                RoundedButton { text: "Close"; enabled: documentPreview.ready || pdfPreview.ready || pdfPreview.busy; onClicked: { documentPreview.clear(); pdfPreview.clear(); window.scrollMode = false; window.focusMode = false; window.pagesOpen = false; window.pdfMode = false } }
+                Label { text: window.gmdMode && gmdPreview.name ? gmdPreview.name : window.pdfMode && pdfPreview.ready ? pdfPreview.name : documentPreview.ready ? documentPreview.name : "Viewer"; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true; color: window.roles.text }
+                RoundedButton { text: "Close"; enabled: window.gmdMode || documentPreview.ready || pdfPreview.ready || pdfPreview.busy; onClicked: { window.gmdMode=false; gmdPreview.clear(); documentPreview.clear(); pdfPreview.clear(); window.scrollMode = false; window.focusMode = false; window.pagesOpen = false; window.pdfMode = false } }
             }
         }
         Rectangle {
@@ -165,7 +172,7 @@ ApplicationWindow {
             border.color: window.roles["outline-soft"]
             ScrollView {
                 anchors.fill: parent; anchors.margins: 14; clip: true
-                visible: documentPreview.ready && !window.pdfMode
+                visible: documentPreview.ready && !window.pdfMode && !window.gmdMode
                 TextArea {
                     id: reader; text: documentPreview.content; readOnly: true; selectByMouse: true
                     textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
@@ -173,6 +180,25 @@ ApplicationWindow {
                     Accessible.name: "Document text, read only"
                     background: null
                 }
+            }
+            Loader {
+                id: gmdLoader
+                objectName: "embeddedGoreeMark"
+                anchors.fill: parent
+                visible: window.gmdMode && !!gmdPreview.controller
+            }
+            Connections {
+                target: gmdPreview
+                function onChanged() {
+                    gmdLoader.source = ""
+                    if (gmdPreview.controller)
+                        gmdLoader.setSource("qrc:/goreemark/DocumentView.qml", {controller: gmdPreview.controller})
+                }
+            }
+            Label {
+                anchors.centerIn: parent; width: parent.width-32
+                visible: window.gmdMode && !gmdPreview.controller
+                text: gmdPreview.status; textFormat: Text.PlainText; wrapMode: Text.Wrap
             }
             Rectangle {
                 id: pageRail
@@ -308,7 +334,7 @@ ApplicationWindow {
             }
             ColumnLayout {
                 anchors.centerIn: parent; width: Math.min(parent.width - 40, 380)
-                visible: window.pdfMode ? !pdfPreview.ready : !documentPreview.ready; spacing: 12
+                visible: !window.gmdMode && (window.pdfMode ? !pdfPreview.ready : !documentPreview.ready); spacing: 12
                 Label { text: "Read without distractions"; color: window.roles.text; font.pixelSize: 24; font.bold: true; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 Label { text: window.pdfMode ? pdfPreview.status : documentPreview.status; color: window.roles["text-soft"]; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 Label { text: "Text and trusted PDF preview · More formats planned"; color: window.roles["text-soft"]; wrapMode: Text.WordWrap; Layout.fillWidth: true }
@@ -321,7 +347,7 @@ ApplicationWindow {
             color: window.roles["lens-solid"]; border.color: window.roles["outline-soft"]
             RowLayout {
                 id: controls; anchors.fill: parent; anchors.margins: 10; spacing: 8
-                visible: !window.pdfMode
+                visible: !window.pdfMode && !window.gmdMode
                 TextField {
                     id: query; Layout.fillWidth: true; placeholderText: "Find exact text"
                     enabled: documentPreview.ready; Accessible.name: "Find exact text in document"

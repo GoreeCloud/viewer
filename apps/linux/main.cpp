@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "preview.h"
+#include "goreemarkpreview.h"
 #include "pdfpreview.h"
 #include "pdfsandbox.h"
 #include <QEventLoop>
 #include <QImage>
 #include <QQuickWindow>
 #include <QQuickItem>
+#include <QDebug>
+static QQuickItem *findVisual(QQuickItem *item,const QString &name){
+ if(!item)return nullptr;
+ if(item->objectName()==name)return item;
+ for(auto *child:item->childItems())if(auto *found=findVisual(child,name))return found;
+ return nullptr;
+}
 #include <QCryptographicHash>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -33,6 +41,7 @@ int main(int argc, char **argv) {
     app.setApplicationName("GoreeCloud Viewer");
     QQuickStyle::setStyle("Basic");
     Preview preview;
+    GoreeMarkPreview gmd;
     PdfPreview pdf;
     if (app.arguments().contains("--sandbox-self-test")) {
         const auto args = app.arguments();
@@ -209,10 +218,57 @@ int main(int argc, char **argv) {
     }
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("documentPreview", &preview);
+    engine.rootContext()->setContextProperty("gmdPreview", &gmd);
     engine.rootContext()->setContextProperty("pdfPreview", &pdf);
     engine.loadFromModule("GoreeCloud.Viewer", "Main");
     if (engine.rootObjects().isEmpty()) return 9;
-    if (app.arguments().contains("--scroll-ui-smoke")) {
+    if (app.arguments().contains("--goreemark-ui-test")) {
+        const auto args=app.arguments();const int index=args.indexOf("--goreemark-ui-test");
+        if(index+1>=args.size()||!gmd.available())return 120;
+        auto *window=qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        if(!window||!QMetaObject::invokeMethod(window,"openSelected",Q_ARG(QVariant,QVariant(QUrl::fromLocalFile(args[index+1])))))return 121;
+        QTimer::singleShot(1200,&app,[&app,&gmd,window]{
+            auto *c=gmd.controller();
+            if(!c||!c->property("ready").toBool()||!window->property("gmdMode").toBool()) {app.exit(122);return;}
+            auto *view=findVisual(window->contentItem(),"embeddedGoreeMark");
+            auto *button=findVisual(window->contentItem(),"openForm_1");
+            if(!view||!view->isVisible()||!button||window->grabWindow().isNull()){qWarning()<<"Embedding visual check"<<view<<(view&&view->isVisible())<<button<<window->grabWindow().size();app.exit(123);return;}
+            const auto model=c->property("documentModel").toMap();
+            if(model.value("form_count").toInt()!=2){app.exit(132);return;}
+            const auto blocks=model.value("blocks").toList();
+            for(qsizetype i=0;i<blocks.size();++i){
+                const auto block=blocks[i].toMap();
+                if(block.value("kind").toString()=="image"&&!block.value("data").toString().isEmpty()){
+                    auto *image=findVisual(window->contentItem(),QString("image_%1").arg(i));
+                    if(!image||image->property("status").toInt()!=1){app.exit(133);return;}
+                }
+            }
+            if(!QMetaObject::invokeMethod(c,"selectForm",Q_ARG(int,1))){app.exit(124);return;}
+            QTimer::singleShot(300,&app,[&app,&gmd]{
+                auto *active=gmd.controller();
+                if(!active||active->property("selected").toInt()!=1||active->property("outputs").toList().isEmpty()){app.exit(125);return;}
+                if(!QMetaObject::invokeMethod(active,"setValue",Q_ARG(QString,QStringLiteral("x")),Q_ARG(QString,QStringLiteral("5")))){app.exit(134);return;}
+                QTimer::singleShot(300,&app,[&app,&gmd]{
+                    auto *session=gmd.controller();
+                    if(!session||session->property("outputs").toList().value(0).toMap().value("value").toString()!="10"){app.exit(135);return;}
+                    gmd.clear();app.exit(gmd.controller()?126:0);
+                });
+            });
+        });
+    } else if (app.arguments().contains("--goreemark-denial-test")) {
+        const auto args=app.arguments();
+        const int i=args.indexOf("--goreemark-denial-test");
+        if(i+1>=args.size()||!gmd.available())return 127;
+        gmd.open(QUrl::fromLocalFile(args[i+1]));
+        return !gmd.controller()&&!gmd.status().isEmpty()?0:128;
+    } else if (app.arguments().contains("--open-goreemark")) {
+        const auto args=app.arguments();
+        if(args.size()!=3||args[1]!="--open-goreemark"||!args[2].startsWith('/'))return 129;
+        const auto url=QUrl::fromLocalFile(args[2]);
+        if(!gmd.recognizes(url))return 130;
+        auto *window=qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        if(!window||!QMetaObject::invokeMethod(window,"openSelected",Q_ARG(QVariant,QVariant(url))))return 131;
+    } else if (app.arguments().contains("--scroll-ui-smoke")) {
         const auto args = app.arguments();
         const int index = args.indexOf("--scroll-ui-smoke");
         if (index + 1 >= args.size()) return 91;
