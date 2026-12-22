@@ -45,6 +45,8 @@ jobs:
         run: |
           set -eu
           export JAVA_HOME="$JAVA_HOME_21_X64"
+          # The public plugin repository sometimes fails. Retry that download only, never the tests.
+          for attempt in 1 2 3; do gradle --no-daemon --quiet help > /dev/null && break; sleep 20; done
           gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
           # The engine parity test skips when the host library is missing; it must not skip here.
           results=app/build/test-results/testDebugUnitTest

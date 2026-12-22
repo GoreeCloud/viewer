@@ -135,7 +135,7 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             step = "quiz"
             check(find("Answer: Second") == null)
             scrollTo("Show answer"); press("Show answer")
-            await("Answer: Second")
+            scrollTo("Answer: Second")
             step = "end"
             scrollTo("Not available in this Android preview"); scrollTo("The end."); capture("document-3.png")
             step = "refused file clears the screen"
