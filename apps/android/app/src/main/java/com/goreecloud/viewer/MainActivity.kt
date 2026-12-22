@@ -54,6 +54,7 @@ private fun Reader() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var content by remember { mutableStateOf<String?>(null) }
+    var goreeMark by remember { mutableStateOf<GoreeMarkDocument?>(null) }
     var status by remember { mutableStateOf("Open a local UTF-8 text document.") }
     var loading by remember { mutableStateOf(false) }
     var pdfJob by remember { mutableStateOf<Job?>(null) }
@@ -167,7 +168,7 @@ private fun Reader() {
         exitScroll()
         closePages()
         focusMode = false; fitWidth = false
-        content = null; pdf = null; pdfBytes = null; query = ""; zoom = 1f; pageDialog = false; pageInput = ""
+        content = null; goreeMark = null; pdf = null; pdfBytes = null; query = ""; zoom = 1f; pageDialog = false; pageInput = ""
         status = "Open a local text document or trusted PDF."
     }
     fun goTo(index: Int, side: Int = if (pdf?.sharp == true) PdfPreview.SHARP_SIDE else PdfPreview.MAX_SIDE) {
@@ -231,7 +232,26 @@ private fun Reader() {
             }
         }
     }
+    val goreeMarkLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            clearDocument(); loading = true; status = "Opening GoreeMark document…"
+            scope.launch {
+                try {
+                    require(uri.scheme == "content") { "Only selected content files are supported." }
+                    goreeMark = runInterruptible(Dispatchers.IO) {
+                        val source = context.contentResolver.openInputStream(uri)?.use(GoreeMarkDocument::read)
+                            ?: throw IllegalArgumentException("Could not open the document.")
+                        GoreeMarkDocument.decode(IsolatedGoreeMarkClient.preview(context, source).bytes)
+                    }
+                } catch (e: CancellationException) { throw e }
+                catch (e: IllegalArgumentException) { status = e.message ?: "Unsupported document." }
+                catch (_: Exception) { status = "GoreeMark viewing is unavailable on this device or build." }
+                finally { loading = false }
+            }
+        }
+    }
     val text = content
+    val marked = goreeMark
     val pdfPage = pdf
     BackHandler(enabled = scrollMode || (focusMode && !pageDialog && !pagesOpen)) {
         if (scrollMode) exitScroll() else focusMode = false
@@ -318,11 +338,12 @@ private fun Reader() {
                 Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Viewer", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(8.dp))
                     if (pdfJob != null && loading) TextButton(onClick = { pdfJob?.cancel() }) { Text("Cancel") }
-                    if (text != null || pdfPage != null) OutlinedButton(onClick = { clearDocument() }, enabled = !loading) { Text("Close") }
+                    if (text != null || marked != null || pdfPage != null) OutlinedButton(onClick = { clearDocument() }, enabled = !loading) { Text("Close") }
                 }
             }
+            if (!focusMode) Button(onClick = { goreeMarkLauncher.launch(arrayOf("text/*", "application/octet-stream")) }, enabled = !loading, modifier = Modifier.fillMaxWidth()) { Text("Open GoreeMark") }
             if (!focusMode) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { launcher.launch(arrayOf("text/*", "application/octet-stream")) }, enabled = !loading, modifier = Modifier.weight(1f)) { Text("Open text") }
+                OutlinedButton(onClick = { launcher.launch(arrayOf("text/*", "application/octet-stream")) }, enabled = !loading, modifier = Modifier.weight(1f)) { Text("Open text") }
                 OutlinedButton(onClick = { trustDialog = true }, enabled = !loading, modifier = Modifier.weight(1f)) { Text("Open PDF") }
             }
             Surface(modifier = Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.large) {
@@ -372,6 +393,9 @@ private fun Reader() {
                             }
                         }
                     }
+                } else if (marked != null) Column(Modifier.fillMaxSize()) {
+                    Text(marked.trust + " · Read only", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+                    GoreeMarkView(marked, Modifier.weight(1f))
                 } else if (text != null) SelectionContainer {
                     Text(annotated, modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                         style = MaterialTheme.typography.bodyLarge)
@@ -379,7 +403,7 @@ private fun Reader() {
                     Text("Read without distractions", style = MaterialTheme.typography.headlineSmall)
                     Text(status)
                     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text("Text and trusted PDF preview · More formats planned", style = MaterialTheme.typography.bodySmall)
+                    Text("GoreeMark, text and trusted PDF preview · More formats planned", style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (pdfPage != null && scrollMode) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {

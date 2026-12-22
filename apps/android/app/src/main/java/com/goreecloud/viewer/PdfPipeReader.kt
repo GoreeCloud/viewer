@@ -14,10 +14,7 @@ import java.nio.ByteBuffer
 /** Untrusted worker output is never decoded as an image format or allocated before header validation. */
 internal object PdfPipeReader {
     fun readFrame(fd: FileDescriptor, index: Int, timeoutMs: Long, side: Int = PdfPreview.MAX_SIDE): PdfPreview.Page {
-        require(timeoutMs in 1L..15000L)
-        val flags = Os.fcntlInt(fd, OsConstants.F_GETFL, 0)
-        Os.fcntlInt(fd, OsConstants.F_SETFL, flags or OsConstants.O_NONBLOCK)
-        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        val deadline = begin(fd, timeoutMs)
         val header = ByteArray(PdfProtocol.HEADER_BYTES)
         readExactly(fd, header, deadline)
         val fields = IntArray(8)
@@ -38,7 +35,15 @@ internal object PdfPipeReader {
         } catch (e: Throwable) { bitmap.recycle(); throw e }
     }
 
-    private fun readExactly(fd: FileDescriptor, buffer: ByteArray, deadline: Long) {
+    /** Switch to nonblocking reads and return the absolute deadline shared by every read. */
+    fun begin(fd: FileDescriptor, timeoutMs: Long): Long {
+        require(timeoutMs in 1L..15000L)
+        val flags = Os.fcntlInt(fd, OsConstants.F_GETFL, 0)
+        Os.fcntlInt(fd, OsConstants.F_SETFL, flags or OsConstants.O_NONBLOCK)
+        return SystemClock.elapsedRealtime() + timeoutMs
+    }
+
+    fun readExactly(fd: FileDescriptor, buffer: ByteArray, deadline: Long) {
         var offset = 0
         while (offset < buffer.size) {
             val n = readSome(fd, buffer, offset, buffer.size - offset, deadline)
@@ -47,7 +52,7 @@ internal object PdfPipeReader {
         }
     }
 
-    private fun readSome(fd: FileDescriptor, buffer: ByteArray, offset: Int, length: Int, deadline: Long): Int {
+    fun readSome(fd: FileDescriptor, buffer: ByteArray, offset: Int, length: Int, deadline: Long): Int {
         while (true) {
             val remaining = deadline - SystemClock.elapsedRealtime()
             check(remaining > 0) { "Renderer response timed out." }

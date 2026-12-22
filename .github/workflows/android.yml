@@ -1,0 +1,92 @@
+name: Viewer Android
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Rust toolchain and Android targets
+        run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt,clippy --target aarch64-linux-android,x86_64-linux-android
+      - name: Engine bridge checks
+        working-directory: engines/goreemark
+        run: |
+          set -eu
+          cargo +1.99.1 fmt -- --check
+          cargo +1.99.1 clippy --locked --all-targets -- -D warnings
+          cargo +1.99.1 test --locked
+      - name: Engine for host tests and Android
+        run: |
+          set -eu
+          export JAVA_HOME="$JAVA_HOME_21_X64" ANDROID_NDK_ROOT="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
+          grep Pkg.Revision "$ANDROID_NDK_ROOT/source.properties"
+          engines/goreemark/build.sh host
+          engines/goreemark/build.sh android
+          sha256sum engines/goreemark/out/jniLibs/*/*.so
+      - name: Gradle 9.4.1
+        run: |
+          set -eu
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 180 https://services.gradle.org/distributions/gradle-9.4.1-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "2ab2958f2a1e51120c326cad6f385153bb11ee93b3c216c5fccebfdfbb7ec6cb  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-9.4.1/bin" >> "$GITHUB_PATH"
+      - name: Android platform
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" > /dev/null
+      - name: Unit tests and APKs
+        working-directory: apps/android
+        run: |
+          set -eu
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+          # The engine parity test skips when the host library is missing; it must not skip here.
+          results=app/build/test-results/testDebugUnitTest
+          test -f "$results/TEST-com.goreecloud.viewer.GoreeMarkTest.xml"
+          for xml in "$results"/*.xml; do grep -q 'skipped="0" failures="0" errors="0"' "$xml"; done
+          for abi in arm64-v8a x86_64; do unzip -l app/build/outputs/apk/debug/app-debug.apk "lib/$abi/libviewer_goreemark.so"; done
+          "$ANDROID_HOME"/build-tools/36.*/aapt2 dump permissions app/build/outputs/apk/debug/app-debug.apk | tee "$RUNNER_TEMP/permissions"
+          if grep -E 'INTERNET|STORAGE' "$RUNNER_TEMP/permissions"; then exit 1; fi
+      - name: Emulator checks
+        run: |
+          set -eu
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"; adb="$ANDROID_HOME/platform-tools/adb"
+          image="system-images;android-35;default;x86_64"
+          yes | "$tools/sdkmanager" emulator "$image" > /dev/null
+          echo no | "$tools/avdmanager" create avd -n viewer -k "$image" -d pixel_6 > /dev/null
+          "$ANDROID_HOME/emulator/emulator" -avd viewer -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+          out=apps/android/app/build/outputs/apk
+          "$adb" install "$out/debug/app-debug.apk"
+          "$adb" install "$out/androidTest/debug/app-debug-androidTest.apk"
+          "$adb" shell settings put global hide_error_dialogs 1
+          "$adb" shell input keyevent 82
+          mkdir -p "$RUNNER_TEMP/screens"
+          failed=0
+          for name in GoreeMarkInstrumentation PdfSmokeInstrumentation; do
+            timeout 300 "$adb" shell am instrument -w "com.goreecloud.viewer.test/com.goreecloud.viewer.$name" | tee "$RUNNER_TEMP/$name"
+            # RESULT_OK is -1. The instrument command itself exits 0 even when a check fails.
+            grep -q '^PASS' "$RUNNER_TEMP/$name" && grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/$name" || failed=1
+          done
+          for shot in home document-1 document-2 document-3; do
+            "$adb" exec-out run-as com.goreecloud.viewer cat "files/$shot.png" > "$RUNNER_TEMP/screens/$shot.png" || true
+          done
+          if [ "$failed" = 1 ]; then "$adb" logcat -d -s ViewerGoreeMark ViewerPdfBoundary AndroidRuntime linker | tail -60; fi
+          "$adb" emu kill || true
+          exit "$failed"
+      - name: Keep synthetic screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: synthetic-screens
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+          if-no-files-found: ignore

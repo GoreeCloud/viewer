@@ -1,0 +1,22 @@
+[package]
+name = "viewer-goreemark"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "Byte-only bridge from Viewer to the pinned GoreeMark engine"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+# Exact protected-main revision (0.1.0-dev.39). Change only with new evidence.
+goreemark = { git = "https://github.com/GoreeCloud/goreemark.git", rev = "072c53a4be9002701b0258a204bbee64fc3a11f8" }
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1
+strip = "debuginfo"
+
+[workspace]

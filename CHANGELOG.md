@@ -73,3 +73,7 @@
 
 ## Protected GoreeMark viewing — 2026-12-14
 - Explicit native signer and identity selection, default signer authentication, separate encryption-only mode, locked/sidecar denial without fallback. 12 local CTest cases pass, including 11 synthetic protected admissions. GoreeMark first in development document picker; legacy access retained.
+
+## 0.1.0-alpha.11 — development candidate (2026-12-22)
+- Android opens local GoreeMark source read-only in native Compose, using the shared Rust engine at dev.39 in a one-document isolated process. No packages, encryption, signatures, editing or interactive forms on Android.
+- Hosted Android job builds arm64-v8a and x86_64, runs unit tests and runs both instrumentations in an emulator.

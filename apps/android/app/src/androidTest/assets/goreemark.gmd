@@ -1,0 +1,83 @@
+<!-- goreemark:0.1 -->
+<!-- gmd:meta
+title: Synthetic fixture
+id: 0f8fad5b-d9cb-469f-a165-70867728950e
+-->
+# Family learning
+
+Text with [a label](https://example.invalid) and **bold**, *italic*, ~~strike~~, `code` and &lt;img src=x&gt;. Café 日本語.
+
+- [x] Read the introduction
+- [ ] Complete the exercise
+
+---
+
+| Topic | Status |
+|---|---|
+| Reading | Started |
+
+```kotlin
+val answer = 42
+```
+
+```gmd:callout warning
+Keep a local copy.
+```
+
+```gmd:details
+More detail.
+```
+
+```gmd:calc
+show 6 * 7
+```
+
+```gmd:table
+title: Study
+Subject | Minutes
+Science | 20
+Math | 15
+```
+
+```gmd:chart bar
+title: Minutes
+Science | 20
+Math | 15
+```
+
+```gmd:progress
+label: Week
+value: 2
+max: 5
+```
+
+```gmd:quiz
+question: Which is second?
+choice: First
+choice: Second
+answer: 2
+explanation: It follows the first.
+```
+
+```gmd:columns
+title: Plan
+columns: 2
+panel: Reading
+text: Read a chapter.
+panel: Practice
+text: Do five exercises.
+```
+
+```gmd:image
+resource: sample.png
+alt: Synthetic picture
+caption: Example caption
+```
+
+```gmd:form
+title: Budget
+input integer x | Quantity | 0 | 10 | 2
+show x * 2
+```
+
+The end.

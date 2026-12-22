@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.goreecloud.viewer
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
+import android.graphics.Bitmap
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.os.Process
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import com.goreecloud.ui.material3.GoreeAccent
+import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
+import java.io.File
+import java.nio.ByteBuffer
+
+/** Synthetic isolation, model parity, refusal and on-screen checks. No personal documents. */
+class GoreeMarkInstrumentation : Instrumentation() {
+    private var step = "start"
+    override fun onCreate(arguments: Bundle?) { super.onCreate(arguments); start() }
+
+    private fun frame(length: Int, body: ByteArray, flags: Int = PdfProtocol.REQUIRED_FLAGS): Result<IsolatedGoreeMarkClient.Model> {
+        val header = ByteBuffer.allocate(20)
+        intArrayOf(GoreeMarkProtocol.MAGIC, length, Process.myUid() + 1, Process.myPid() + 1, flags).forEach { header.putInt(it) }
+        val pipe = ParcelFileDescriptor.createPipe()
+        return pipe[0].use { read ->
+            ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { it.write(header.array() + body) }
+            runCatching { IsolatedGoreeMarkClient.readFrame(read.fileDescriptor, 1000) }
+        }
+    }
+    private fun find(text: String): AccessibilityNodeInfo? =
+        uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.firstOrNull { it.isVisibleToUser }
+    private fun await(text: String): AccessibilityNodeInfo {
+        val end = SystemClock.elapsedRealtime() + 15000
+        while (SystemClock.elapsedRealtime() < end) { find(text)?.let { return it }; SystemClock.sleep(200) }
+        error("Not on screen: $text")
+    }
+    private fun scrollTo(text: String): AccessibilityNodeInfo {
+        repeat(40) {
+            find(text)?.let { return it }
+            fun scrollable(n: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+                if (n == null || n.isScrollable) return n
+                for (i in 0 until n.childCount) scrollable(n.getChild(i))?.let { return it }
+                return null
+            }
+            scrollable(uiAutomation.rootInActiveWindow)?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            SystemClock.sleep(400)
+        }
+        return await(text)
+    }
+    private fun capture(name: String) {
+        waitForIdleSync(); SystemClock.sleep(500)
+        val shot = checkNotNull(uiAutomation.takeScreenshot())
+        File(targetContext.filesDir, name).outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        shot.recycle()
+    }
+    override fun onStart() {
+        val result = Bundle()
+        try {
+            step = "worker and parity"
+            val source = context.assets.open("goreemark.gmd").use { it.readBytes() }
+            val expected = context.assets.open("goreemark.json").use { it.readBytes() }
+            val before = source.copyOf()
+            val first = IsolatedGoreeMarkClient.preview(targetContext, source)
+            check(first.bytes.contentEquals(expected)) { "Model differs from desktop." }
+            check(first.workerUid != Process.myUid() && first.workerPid != Process.myPid())
+            check(first.workerUid % 100000 in 90000..99999) { "Worker is not isolated." } // Android isolated UID ranges
+            step = "refusal and recovery"
+            for (bad in listOf("# Markdown", "<!-- goreemark:9.9 -->\n", "<!-- goreemark:0.1 -->\n```gmd:unknown\nx\n```\n"))
+                check(runCatching { IsolatedGoreeMarkClient.preview(targetContext, bad.toByteArray()) }.exceptionOrNull() is IsolatedGoreeMarkClient.Refused)
+            check(runCatching { IsolatedGoreeMarkClient.preview(targetContext, source + 0xff.toByte()) }.exceptionOrNull() is IsolatedGoreeMarkClient.Refused)
+            check(runCatching { IsolatedGoreeMarkClient.preview(targetContext, ByteArray(GoreeMarkProtocol.MAX_SOURCE + 1)) }.exceptionOrNull() is IllegalArgumentException)
+            val again = IsolatedGoreeMarkClient.preview(targetContext, source)
+            check(again.bytes.contentEquals(expected) && again.workerPid != first.workerPid) { "Worker was reused." }
+            step = "frame faults"
+            check(frame(3, byteArrayOf(1, 2, 3)).getOrThrow().bytes.size == 3)
+            check(frame(0, byteArrayOf()).exceptionOrNull() is IsolatedGoreeMarkClient.Refused)
+            check(frame(3, byteArrayOf(1)).exceptionOrNull()?.message == "Incomplete renderer response.")
+            check(frame(1, byteArrayOf(1, 2)).exceptionOrNull()?.message == "Unexpected renderer data.")
+            check(frame(Int.MAX_VALUE, byteArrayOf()).exceptionOrNull() is IllegalArgumentException)
+            check(frame(1, byteArrayOf(1), flags = 0).exceptionOrNull() is IllegalArgumentException)
+            step = "app process stays clean"
+            check(File("/proc/self/maps").readText().contains("viewer_goreemark").not()) { "Engine loaded in the app process." }
+            check(source.contentEquals(before))
+            check(targetContext.cacheDir.listFiles()?.none { it.name.startsWith("viewer-gmd-") } == true)
+            step = "home screen"
+            val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+            await("Open GoreeMark"); capture("home.png")
+            step = "document screen"
+            val document = GoreeMarkDocument.decode(first.bytes)
+            runOnMainSync {
+                activity.setContent {
+                    GoreeCloudExpressiveTheme(accent = GoreeAccent.Iris, reduceMotion = true) {
+                        Surface(Modifier.fillMaxSize()) { GoreeMarkView(document, Modifier.safeDrawingPadding()) }
+                    }
+                }
+            }
+            val heading = await("Family learning")
+            check(heading.isHeading) { "Heading is not announced as a heading." }
+            capture("document-1.png")
+            step = "scrolling"
+            scrollTo("Science: 20"); capture("document-2.png")
+            step = "quiz"
+            check(find("Answer: Second") == null)
+            val show = scrollTo("Show answer")
+            check((if (show.isClickable) show else show.parent).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            await("Answer: Second")
+            step = "end"
+            scrollTo("Not available in this Android preview"); scrollTo("The end."); capture("document-3.png")
+            runOnMainSync { activity.finish() }
+            result.putString("stream", "PASS: isolated worker, desktop model parity, refusal and recovery, frame faults, no engine in app process, unchanged source, cleanup, native screen, heading semantics, scrolling and quiz.\n")
+            finish(Activity.RESULT_OK, result)
+        } catch (e: Throwable) {
+            result.putString("stream", "FAIL at $step: " + e.javaClass.simpleName + ": " + (e.message ?: "") + "\n")
+            finish(Activity.RESULT_CANCELED, result)
+        }
+    }
+}

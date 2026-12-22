@@ -2,7 +2,7 @@
 
 **Open anything. Read beautifully. Stay in control.**
 
-A native, local-first universal document viewer for Linux and Android under development. The 0.1.0-alpha.10 development candidate provides bounded read-only UTF-8 text preview and trusted PDF page rendering on Linux and Android. Full PDF fidelity, untrusted-document security, Office rendering, annotations, OCR, comparison and optional secure ecosystem integrations remain planned.
+A native, local-first universal document viewer for Linux and Android under development. The 0.1.0-alpha.11 development candidate provides bounded read-only UTF-8 text preview and trusted PDF page rendering on Linux and Android. Full PDF fidelity, untrusted-document security, Office rendering, annotations, OCR, comparison and optional secure ecosystem integrations remain planned.
 
 ## Development candidate
 
@@ -19,4 +19,4 @@ See [Alpha.10 sharp rendering and qualification](docs/ALPHA10-SHARP-RENDERING.md
 Original Viewer source is licensed under the GNU General Public License, version 3 or (at your option) any later version (SPDX: GPL-3.0-or-later). See [LICENSE](LICENSE). Third-party code and assets retain their respective licenses. GC UI is a separately licensed MIT submodule; system/platform PDF renderers are invoked without bundling upstream code; redistribution qualification remains open.
 
 ## Native GoreeMark embedding (development)
-Optional Linux integration directly reuses the pinned GoreeMark native QML components and Rust engine for local .gmd and .gmdx viewing and interactive forms. See [GoreeMark integration](docs/GOREEMARK.md) for build, trust, evidence and outstanding platform adoption. No default-handler installation or release.
+Android opens local `.gmd` source read-only with the shared Rust engine in an isolated process. Optional Linux integration directly reuses the pinned GoreeMark native QML components and Rust engine for local .gmd and .gmdx viewing and interactive forms. See [GoreeMark integration](docs/GOREEMARK.md) for build, trust, evidence and outstanding platform adoption. No default-handler installation or release.
