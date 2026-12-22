@@ -35,8 +35,15 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             runCatching { IsolatedGoreeMarkClient.readFrame(read.fileDescriptor, 1000) }
         }
     }
-    private fun find(text: String): AccessibilityNodeInfo? =
-        uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.firstOrNull { it.isVisibleToUser }
+    // Compose does not implement the framework text search, so walk the exposed nodes.
+    private fun first(node: AccessibilityNodeInfo?, match: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        if (node == null || match(node)) return node
+        for (i in 0 until node.childCount) first(node.getChild(i), match)?.let { return it }
+        return null
+    }
+    private fun find(text: String): AccessibilityNodeInfo? = first(uiAutomation.rootInActiveWindow) {
+        it.isVisibleToUser && (it.text?.contains(text) == true || it.contentDescription?.contains(text) == true)
+    }
     private fun await(text: String): AccessibilityNodeInfo {
         val end = SystemClock.elapsedRealtime() + 15000
         while (SystemClock.elapsedRealtime() < end) { find(text)?.let { return it }; SystemClock.sleep(200) }
@@ -45,12 +52,7 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
     private fun scrollTo(text: String): AccessibilityNodeInfo {
         repeat(40) {
             find(text)?.let { return it }
-            fun scrollable(n: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
-                if (n == null || n.isScrollable) return n
-                for (i in 0 until n.childCount) scrollable(n.getChild(i))?.let { return it }
-                return null
-            }
-            scrollable(uiAutomation.rootInActiveWindow)?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            first(uiAutomation.rootInActiveWindow) { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
             SystemClock.sleep(400)
         }
         return await(text)
@@ -110,7 +112,8 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             step = "quiz"
             check(find("Answer: Second") == null)
             val show = scrollTo("Show answer")
-            check((if (show.isClickable) show else show.parent).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            val button = generateSequence(show) { it.parent }.first { it.isClickable }
+            check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
             await("Answer: Second")
             step = "end"
             scrollTo("Not available in this Android preview"); scrollTo("The end."); capture("document-3.png")
@@ -118,6 +121,7 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             result.putString("stream", "PASS: isolated worker, desktop model parity, refusal and recovery, frame faults, no engine in app process, unchanged source, cleanup, native screen, heading semantics, scrolling and quiz.\n")
             host.finish(Activity.RESULT_OK, result)
         } catch (e: Throwable) {
+            runCatching { capture("failure.png") }
             result.putString("stream", "FAIL at $step: " + e.javaClass.simpleName + ": " + (e.message ?: "") + "\n")
             host.finish(Activity.RESULT_CANCELED, result)
         }
