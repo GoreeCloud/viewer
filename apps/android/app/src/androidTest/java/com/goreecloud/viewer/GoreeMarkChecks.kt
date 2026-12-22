@@ -45,11 +45,16 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
         while (SystemClock.elapsedRealtime() < end) { find(text)?.let { return it }; SystemClock.sleep(200) }
         error("Not on screen: $text")
     }
+    /** Page through the document, turning back at either end. */
     private fun scrollTo(text: String): AccessibilityNodeInfo {
+        var forward = true
         repeat(40) {
             find(text)?.let { return it }
-            first(uiAutomation.rootInActiveWindow) { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-            SystemClock.sleep(400)
+            val list = first(uiAutomation.rootInActiveWindow) { it.isScrollable }
+            val moved = list?.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+            if (moved != true) forward = !forward
+            // Never scroll again while the last scroll is still moving.
+            runCatching { uiAutomation.waitForIdle(500, 5000) }
         }
         return await(text)
     }

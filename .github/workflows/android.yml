@@ -76,6 +76,7 @@ jobs:
           "$adb" install "$out/debug/app-debug.apk"
           "$adb" install "$out/androidTest/debug/app-debug-androidTest.apk"
           "$adb" shell settings put global hide_error_dialogs 1
+          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do "$adb" shell settings put global "$scale" 0; done
           "$adb" shell input keyevent 82
           mkdir -p "$RUNNER_TEMP/screens"
           failed=0
