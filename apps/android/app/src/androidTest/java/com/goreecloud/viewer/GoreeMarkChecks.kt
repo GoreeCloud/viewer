@@ -200,8 +200,26 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             step = "PDF document"
             next = store("viewer-pages.pdf", host.context.assets.open("synthetic.pdf").use { it.readBytes() })
             press("Files you trust"); press("Continue")
-            await("1 / 2"); await("viewer-pages"); capture("pdf.png")
-            press("Next"); await("2 / 2")
+            await("Page 1 of 2"); await("viewer-pages"); capture("pdf.png")
+            press("Next"); await("Page 2 of 2")
+            step = "PDF controls"
+            fun bar(word: String) = Rect().also(checkNotNull(first(uiAutomation.rootInActiveWindow) { it.text?.toString() == word }) { "Missing control: $word" }::getBoundsInScreen)
+            settled()
+            val bars = listOf("Previous", "Next", "Options").map(::bar)
+            check(bars.all { it.height() == bars[0].height() }) { "A control breaks its word." }
+            if (!large) check(bars.all { it.top == bars[0].top }) { "The page controls take more than one row." }
+            press("Options"); await("Zoom 100%"); await("Fit width"); await("Scroll pages"); await("Focus"); await("Sharper page")
+            settled(); capture("pdf-options.png")
+            press("Zoom in"); await("Zoom 125%"); press("Zoom in"); await("Zoom 150%")
+            press("Reset zoom"); await("Zoom 100%")
+            press("Focus"); await("Options"); settled()
+            check(find("viewer-pages") == null) { "Focus still shows the document bar." }
+            press("Options"); press("Exit focus"); await("viewer-pages")
+            press("Options"); press("Sharper page"); await("Options"); settled()
+            press("Options"); await("On"); press("Sharper page"); await("Options"); settled()
+            press("Options"); await("Off"); press("Scroll pages"); await("Open single"); settled(); capture("pdf-scroll.png")
+            press("Options"); press("Single page"); await("Go to page"); await("Page 2 of 2")
+            press("Options")
             press("Pages"); await("Current page"); settled(); capture("pdf-pages.png")
             val words = listOf("Previous", "Next").map { word ->
                 Rect().also(checkNotNull(first(uiAutomation.rootInActiveWindow) { it.text?.toString() == word })::getBoundsInScreen).height()

@@ -104,3 +104,10 @@
 ## 0.1.0-alpha.14 — development candidate (2026-12-23)
 - The Android app has its official icon, Reading Page, with round, rounded-square and themed forms.
 - CI checks that the icon files are unchanged and saves how a hosted phone draws them.
+
+## 0.1.0-alpha.15 — development candidate (2026-12-23)
+
+- PDF controls on Android take one row instead of four: Previous, the page number, Next and Options. The page gets the space.
+- Options opens a menu above the row with zoom, fit, pages, scrolling, focus and the sharper page. It stays open while zooming, and the page stays visible beside it.
+- The scrolling view uses the same row. Its Single and Exit buttons are now "Single page" and "Back to page N" in Options.
+- Screen readers hear the page number as "Page 1 of 2" and the zoom level when it changes.
