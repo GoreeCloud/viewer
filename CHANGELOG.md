@@ -127,3 +127,13 @@
 - A new test opens the document used by the Android checks and requires exactly the same document model.
 - The empty bar under GoreeMark documents is gone.
 - The GoreeMark tests wait for the document instead of a fixed time.
+
+## 0.1.0-alpha.17 — development candidate (2026-12-23)
+
+- Viewer for Linux has new flat screens without cards. The start screen lists the document types, and an open document fills the window under one slim bar.
+- PDF controls on Linux take one row, with the less used ones in Options. Every earlier control and keyboard shortcut is still there.
+- Linux follows a dark desktop on every screen, and its text follows the desktop text size.
+- Notes, tips, warnings and details in GoreeMark documents say what they are on Linux, through GoreeMark 0.1.0-dev.41.
+- A refused GoreeMark file returns to the start screen with a plain reason.
+- Two new tests walk through every Linux screen, in light colors and in dark colors with 150% text. They fail if a button does not fit, also in a narrow window.
+- Android uses the same GoreeMark version. Nothing changes on its screens.

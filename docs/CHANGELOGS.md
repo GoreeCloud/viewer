@@ -3,14 +3,15 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.6 |
+| Internal document revision | rev.7 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T17:32:02+00:00 |
+| Last edited | 2026-12-23T19:08:50+00:00 |
 
 The full entries are in the root [CHANGELOG.md](../CHANGELOG.md). That file stays the only complete list, so the two cannot disagree. Every version is a development candidate, and none has been released.
 
 | Version | Date | Main change |
 | --- | --- | --- |
+| 0.1.0-alpha.17 | 2026-12-23 | Flat screens, dark colors and labeled notes on Linux |
 | No version change | 2026-12-23 | Linux: current GoreeMark, official icon and hosted tests |
 | 0.1.0-alpha.16 | 2026-12-23 | Two-finger zoom for PDF pages on Android |
 | 0.1.0-alpha.15 | 2026-12-23 | One row of PDF controls with an Options menu on Android |

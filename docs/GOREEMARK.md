@@ -3,15 +3,15 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.3 |
+| Internal document revision | rev.4 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T17:32:02+00:00 |
+| Last edited | 2026-12-23T19:08:50+00:00 |
 
 Founder direction, 2026-12-14: GoreeMark should be viewable natively throughout GoreeCloud. The canonical engine and native components are owned by GoreeCloud/goreemark, not forked into each consumer. Viewer is the first Linux and Android consumer; Drive, Work, UCLI Documentor, OpenCloud file workflows and OS integrations require separate adoption and verification. No document conversion is required for the native Linux embedding.
 
 ## Build
 
-Optional development integration. Linux and Android share one pin, the `rev` in `engines/goreemark/Cargo.toml` (now 0.1.0-dev.40). CMake refuses any other revision. Use a clean independently verified checkout of that exact public source, with Rust 1.99.1 and its locked registry dependencies already available offline. Build the existing Viewer recursive submodules, Qt Quick 6.12.0 with Qt SVG, and Rust foundation as documented.
+Optional development integration. Linux and Android share one pin, the `rev` in `engines/goreemark/Cargo.toml` (now 0.1.0-dev.41). CMake refuses any other revision. Use a clean independently verified checkout of that exact public source, with Rust 1.99.1 and its locked registry dependencies already available offline. Build the existing Viewer recursive submodules, Qt Quick 6.12.0 with Qt SVG, and Rust foundation as documented.
 
 ```sh
 cmake -S apps/linux -B /absolute/private/viewer-build \
@@ -47,7 +47,7 @@ The integrated QML DocumentView and FormView display structured text, typed visu
 
 ## Evidence and limitations
 
-Local Qt 6.12.0 Linux build and 11 CTest cases pass: existing text, PDF, reading and sandbox regressions, embedded source and package, actual native view item, form selection and calculation updates, normalized PNG Image.Ready, exact package readback, sidecar/locked/symlink denial. Tests use synthetic fixtures. That was the December 14 local result. Since December 23, `.github/workflows/linux.yml` builds the app and runs all 13 tests on every change, with none missing. One of them opens the document used by the Android device checks and requires the same committed model, so both apps receive the same content. The views still differ: Linux does not yet label notes, tips, warnings and details, and its view has light colors only. full interactive native trust-chooser qualification, OS file associations, complete GC UI, AT, independent review and production rollout remain open. No real private document or production keys used. This is an optional development adapter, not Stable/Anchor or an official release.
+Local Qt 6.12.0 Linux build and 11 CTest cases pass: existing text, PDF, reading and sandbox regressions, embedded source and package, actual native view item, form selection and calculation updates, normalized PNG Image.Ready, exact package readback, sidecar/locked/symlink denial. Tests use synthetic fixtures. That was the December 14 local result. Since December 23, `.github/workflows/linux.yml` builds the app and runs all 15 tests on every change, with none missing. One of them opens the document used by the Android device checks and requires the same committed model, so both apps receive the same content. Two tests walk through every screen, in light colors and in dark colors with 150% text, and save pictures for review. GoreeMark documents on Linux follow the text colors of the desktop but not yet its text size. full interactive native trust-chooser qualification, OS file associations, complete GC UI, AT, independent review and production rollout remain open. No real private document or production keys used. This is an optional development adapter, not Stable/Anchor or an official release.
 
 ## Protected opening and Candidate-gated preference — December 14
 
@@ -61,7 +61,7 @@ Founder direction makes GoreeMark mandatory first-class default at verified Cand
 
 The Android app opens local `.gmd` source read-only in native Compose. The **GoreeMark** row on the home screen uses the system file picker. A document must start with the GoreeMark 0.1 profile marker and be at most 256 KiB; anything else gets a plain message and is never shown as partly read content.
 
-- One engine: `engines/goreemark` links GoreeMark 0.1.0-dev.40 (`59f06a8f3909bb34d61a15abdc44cc7808493a74`) and returns the same viewer model as the desktop command `goreemark preview-source`. The committed `goreemark.json` fixture is that command's output at that revision, and the tests require identical bytes.
+- One engine: `engines/goreemark` links GoreeMark 0.1.0-dev.41 (`abb0e633b64e1e3a12702d9440ed79cebd2ac375`) and returns the same viewer model as the desktop command `goreemark preview-source`. The committed `goreemark.json` fixture is that command's output at that revision, and the tests require identical bytes.
 - Isolation: the engine is loaded only in a non-exported, one-document `isolatedProcess` service with no network permission. Input is a read-only, unlinked snapshot. Output is one length-checked frame read under a deadline. There is no in-process fallback.
 - Presentation: every source block kind has a native view. Unknown or malformed replies reject the whole document. The page is flat, without cards. Tables are a grid when each column has at least 96 dp, more with large text, and otherwise show each value with its column name. Links are shown as text and never opened. Forms show a notice instead of controls. Pictures show their description because source files carry no image data.
 - Trust: the screen says the source is local and not authenticated.

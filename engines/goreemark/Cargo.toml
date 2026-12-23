@@ -10,8 +10,8 @@ description = "Byte-only bridge from Viewer to the pinned GoreeMark engine"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-# Exact protected-main revision (0.1.0-dev.40). Change only with new evidence.
-goreemark = { git = "https://github.com/GoreeCloud/goreemark.git", rev = "59f06a8f3909bb34d61a15abdc44cc7808493a74" }
+# Exact protected-main revision (0.1.0-dev.41). Change only with new evidence.
+goreemark = { git = "https://github.com/GoreeCloud/goreemark.git", rev = "abb0e633b64e1e3a12702d9440ed79cebd2ac375" }
 
 [profile.release]
 panic = "abort"

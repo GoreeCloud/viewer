@@ -6,18 +6,35 @@ import QtQuick.Dialogs
 ApplicationWindow {
     id: window
     width: 980; height: 700; minimumWidth: 390; minimumHeight: 360; visible: true
-    title: gmdMode && gmdPreview.name ? gmdPreview.name + " — Viewer" : pdfMode && pdfPreview.ready ? pdfPreview.name + " — Viewer" : documentPreview.ready ? documentPreview.name + " — Viewer" : "GoreeCloud Viewer"
+    title: opened && documentName ? documentName + " — Viewer" : "Viewer"
     property bool pdfMode: false
     property bool gmdMode: false
+    property bool gmdProtected: false
+    // The engine ends when it refuses a file. Say what that means for the reader.
+    function gmdProblem(error) {
+        if (error !== "Document engine stopped.") return error
+        return gmdProtected ? "This package was not opened. It is damaged, or the selected key or signature does not match." : "This is not a valid GoreeMark document."
+    }
+    // A refused GoreeMark file goes back to the start screen with its reason.
+    readonly property bool gmdRefused: !!gmdPreview.controller && !gmdPreview.controller.ready && !gmdPreview.controller.busy && gmdPreview.controller.error !== ""
+    readonly property bool gmdOpen: gmdMode && !!gmdPreview.controller && !gmdRefused
+    readonly property bool textOpen: !gmdMode && !pdfMode && documentPreview.ready
+    readonly property bool pdfOpen: !gmdMode && pdfMode && (pdfPreview.ready || pdfPreview.busy)
+    readonly property bool opened: gmdOpen || textOpen || pdfOpen
+    readonly property string documentName: gmdOpen ? gmdPreview.name : pdfOpen ? pdfPreview.name : documentPreview.name
+    readonly property string notice: {
+        const text = gmdMode ? (gmdRefused ? gmdProblem(gmdPreview.controller.error) : gmdPreview.status) : pdfMode ? pdfPreview.status : documentPreview.status
+        return ["Open a local UTF-8 text document.", "Select a trusted PDF."].includes(text) ? "" : text
+    }
     function openSelected(url) {
         window.scrollMode=false; window.focusMode=false; window.pagesOpen=false; window.pdfMode=false
         pdfPreview.clear(); documentPreview.clear(); gmdPreview.clear()
-        window.gmdMode=gmdPreview.recognizes(url)
+        window.gmdMode=gmdPreview.recognizes(url); window.gmdProtected=false
         if(window.gmdMode) gmdPreview.open(url); else documentPreview.open(url)
     }
     function openProtectedDocument(doc, identity, signature, key, authenticate) {
         window.scrollMode=false; window.focusMode=false; window.pagesOpen=false; window.pdfMode=false
-        pdfPreview.clear(); documentPreview.clear(); window.gmdMode=true
+        pdfPreview.clear(); documentPreview.clear(); window.gmdMode=true; window.gmdProtected=true
         gmdPreview.openProtected(doc, identity, signature, key, authenticate)
     }
     property real zoom: 1.0
@@ -73,6 +90,10 @@ ApplicationWindow {
         zoom = 1.0; fitWidth = false
         pdfCanvas.contentX = 0; pdfCanvas.contentY = 0
     }
+    function zoomBy(step) {
+        zoom = Math.max(1, Math.min(2, zoom + step))
+        pdfCanvas.returnToBounds()
+    }
     function setFit(widthMode) {
         fitWidth = widthMode; zoom = 1.0
         pdfCanvas.contentX = 0; pdfCanvas.contentY = 0
@@ -83,15 +104,28 @@ ApplicationWindow {
         if (pagesOpen) { pagesOpen = false; pdfPreview.clearThumbnails() }
         focusMode = true
     }
+    // Follows the desktop. Text sizes follow the desktop font.
     property bool dark: Application.styleHints.colorScheme === Qt.Dark
     property var roles: documentPreview.palette[dark ? "dark" : "light"]
+    readonly property color accent: dark ? "#AEBBF2" : "#4457A0"
+    readonly property color tint: dark ? "#262B3D" : "#E4E8F6"
+    readonly property color line: roles["outline-soft"]
+    readonly property real em: probe.fontInfo.pixelSize
+    Label { id: probe; visible: false }
     color: roles.canvas
-    palette.window: roles.canvas
+    palette.window: roles.surface
     palette.base: roles.surface
     palette.text: roles.text
     palette.windowText: roles.text
     palette.buttonText: roles.text
     palette.button: roles["surface-tonal"]
+    palette.light: tint
+    palette.midlight: tint
+    palette.mid: roles.outline
+    palette.dark: accent
+    palette.highlight: accent
+    palette.highlightedText: roles.canvas
+    palette.placeholderText: roles["text-soft"]
     property int searchOffset: 0
     function nextMatch() {
         if (!documentPreview.ready || query.text.length === 0) return
@@ -180,7 +214,7 @@ ApplicationWindow {
                 validator: IntValidator { bottom: 1; top: Math.max(1, pdfPreview.pages) }
                 onAccepted: pageDialog.jump()
             }
-            RoundedButton { text: "Go"; enabled: jumpField.acceptableInput && pdfPreview.ready && !pdfPreview.busy; onClicked: pageDialog.jump() }
+            FlatButton { text: "Go"; enabled: jumpField.acceptableInput && pdfPreview.ready && !pdfPreview.busy; onClicked: pageDialog.jump() }
         }
     }
     Shortcut { sequences: [StandardKey.Open]; onActivated: picker.open() }
@@ -190,39 +224,151 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+2"; enabled: window.pdfMode && pdfPreview.ready && !window.scrollMode && !pdfPreview.busy; onActivated: pdfPreview.setSharp(!pdfPreview.sharp) }
     Shortcut { sequence: "F11"; enabled: window.pdfMode && pdfPreview.ready && !pdfPreview.busy && !window.scrollMode; onActivated: window.toggleFocus() }
     Shortcut { sequence: "Escape"; enabled: window.focusMode; onActivated: window.focusMode = false }
-    component RoundedButton: Button {
+    component FlatButton: Button {
+        id: flat
+        property bool plain: false // Shown as text while it cannot be pressed.
+        font.pixelSize: window.em * 1.05
+        implicitHeight: Math.max(40, flatText.implicitHeight + 16); leftPadding: 12; rightPadding: 12
+        contentItem: Text {
+            id: flatText
+            text: flat.text; font: flat.font; opacity: flat.enabled || flat.plain ? 1 : 0.45
+            color: flat.enabled ? window.accent : flat.plain ? window.roles.text : window.roles["text-soft"]
+            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
+        }
         background: Rectangle {
-            radius: 12
-            color: parent.down || parent.checked ? window.roles["outline-soft"] : window.roles["surface-tonal"]
-            border.color: parent.activeFocus ? window.roles["focus-ring"] : window.roles["outline-soft"]
+            radius: 8; color: flat.down || flat.checked ? window.tint : flat.hovered && flat.enabled ? window.roles["surface-tonal"] : "transparent"
+            border.width: flat.visualFocus ? 2 : 0; border.color: window.accent
         }
     }
-    ColumnLayout {
-        anchors.fill: parent; anchors.margins: window.focusMode ? 6 : 16; spacing: window.focusMode ? 6 : 12
-        Rectangle {
-            visible: !window.focusMode
-            objectName: "openToolbar"
-            Layout.fillWidth: true; implicitHeight: toolbar.implicitHeight + 20
-            radius: 18; color: window.roles.surface; border.color: window.roles["outline-soft"]
-            RowLayout {
-                id: toolbar; anchors.fill: parent; anchors.margins: 10; spacing: 8
-                RoundedButton { text: "Open document"; Accessible.name: "Open local text or GoreeMark document"; onClicked: picker.open() }
-                RoundedButton { text: "Protected"; Accessible.name: "Open signed or encrypted GoreeMark"; visible:gmdPreview.available; onClicked:protectedPicker.open() }
-                RoundedButton { text: "Open PDF"; Accessible.name: "Open trusted PDF"; onClicked: trustDialog.open() }
-                Label { text: window.gmdMode && gmdPreview.name ? gmdPreview.name : window.pdfMode && pdfPreview.ready ? pdfPreview.name : documentPreview.ready ? documentPreview.name : "Viewer"; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true; color: window.roles.text }
-                RoundedButton { text: "Close"; enabled: window.gmdMode || documentPreview.ready || pdfPreview.ready || pdfPreview.busy; onClicked: { window.gmdMode=false; gmdPreview.clear(); documentPreview.clear(); pdfPreview.clear(); window.scrollMode = false; window.focusMode = false; window.pagesOpen = false; window.pdfMode = false } }
+    component OptionItem: MenuItem {
+        id: option
+        leftPadding: 16; rightPadding: 16; height: visible ? implicitHeight : 0
+        contentItem: Text { text: option.text; font.pixelSize: window.em * 1.05; color: window.roles.text; opacity: option.enabled ? 1 : 0.45; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+        background: Rectangle { implicitHeight: Math.max(40, window.em * 2.6); color: option.highlighted && option.enabled ? window.tint : "transparent" }
+    }
+    component Hairline: Rectangle { implicitHeight: 1; Layout.fillWidth: true; color: window.line }
+    // An original page symbol. The marks on the page tell the types apart, not the color alone.
+    component PageGlyph: Canvas {
+        property string format
+        readonly property color page: format === "gmd" || format === "protected" ? window.accent : window.tint
+        readonly property color marks: format === "gmd" || format === "protected" ? window.roles.canvas : window.accent
+        implicitWidth: 34; implicitHeight: 44
+        onPageChanged: requestPaint()
+        onMarksChanged: requestPaint()
+        onPaint: {
+            const c = getContext("2d"), u = width / 36
+            c.reset(); c.scale(u, u)
+            c.fillStyle = page
+            c.beginPath(); c.moveTo(6, 0); c.lineTo(24, 0); c.lineTo(36, 12); c.lineTo(36, 40); c.quadraticCurveTo(36, 46, 30, 46)
+            c.lineTo(6, 46); c.quadraticCurveTo(0, 46, 0, 40); c.lineTo(0, 6); c.quadraticCurveTo(0, 0, 6, 0); c.closePath(); c.fill()
+            c.fillStyle = marks
+            c.globalAlpha = 0.45
+            c.beginPath(); c.moveTo(24, 0); c.lineTo(24, 8); c.quadraticCurveTo(24, 12, 28, 12); c.lineTo(36, 12); c.closePath(); c.fill()
+            c.globalAlpha = 1
+            const bar = (x, y, w, h) => { c.beginPath(); c.roundedRect(x, y, w, h, 1.3, 1.3); c.fill() }
+            if (format === "gmd") { bar(7, 10, 12, 3); for (let r = 0; r < 2; r++) for (let k = 0; k < 2; k++) bar(7 + k * 12, 19 + r * 7, 10, 5); bar(7, 35, 15, 3) }
+            else if (format === "protected") { bar(10, 23, 16, 13); c.strokeStyle = marks; c.lineWidth = 2.6; c.beginPath(); c.moveTo(13, 24); c.lineTo(13, 20); c.quadraticCurveTo(13, 15, 18, 15); c.quadraticCurveTo(23, 15, 23, 20); c.lineTo(23, 24); c.stroke() }
+            else if (format === "text") [12, 22, 22, 22, 14].forEach((w, i) => bar(7, 10 + i * 6.5, w, 2.6))
+            else { bar(7, 17, 22, 13); bar(7, 34, 22, 2.6); bar(7, 39, 13, 2.6) }
+        }
+    }
+    component FormatRow: AbstractButton {
+        id: row
+        property string format
+        property string detail
+        Layout.fillWidth: true; padding: 12; leftPadding: 4
+        Accessible.name: text + ". " + detail
+        contentItem: RowLayout {
+            spacing: 18; opacity: row.enabled ? 1 : 0.5
+            PageGlyph { format: row.format }
+            ColumnLayout {
+                spacing: 2; Layout.fillWidth: true
+                Label { text: row.text; font.pixelSize: window.em * 1.5; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                Label { text: row.detail; color: window.roles["text-soft"]; Layout.fillWidth: true; wrapMode: Text.Wrap }
             }
         }
-        Rectangle {
-            Layout.fillWidth: true; Layout.fillHeight: true; radius: 18; color: window.roles.surface
-            border.color: window.roles["outline-soft"]
+        background: Rectangle {
+            color: row.down ? window.tint : row.hovered && row.enabled ? window.roles["surface-tonal"] : "transparent"
+            border.width: row.visualFocus ? 2 : 0; border.color: window.accent
+        }
+    }
+    function closeDocument() {
+        gmdMode = false; gmdPreview.clear(); documentPreview.clear(); pdfPreview.clear()
+        scrollMode = false; focusMode = false; pagesOpen = false; pdfMode = false
+    }
+    function choose(filters) { picker.nameFilters = filters.concat(["All files (*)"]); picker.open() }
+    ColumnLayout {
+        anchors.fill: parent; spacing: 0
+        // Start screen: one flat list, no cards.
+        Flickable {
+            id: home
+            objectName: "home"
+            visible: !window.opened
+            Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+            contentHeight: homeColumn.implicitHeight + 64; boundsBehavior: Flickable.StopAtBounds
+            ColumnLayout {
+                id: homeColumn
+                width: Math.min(home.width - 48, 640); x: (home.width - width) / 2; y: 32; spacing: 0
+                Label { text: "Viewer"; font.pixelSize: window.em * 3.2; Accessible.role: Accessible.StaticText }
+                Label { text: "Read only. Files stay on this computer."; color: window.roles["text-soft"]; font.pixelSize: window.em * 1.15; wrapMode: Text.Wrap; Layout.fillWidth: true; Layout.topMargin: 4 }
+                Label {
+                    objectName: "notice"
+                    visible: text !== ""; text: window.notice; textFormat: Text.PlainText; wrapMode: Text.Wrap
+                    color: window.roles.negative; font.pixelSize: window.em * 1.15; Layout.fillWidth: true; Layout.topMargin: 24
+                    Accessible.role: Accessible.AlertMessage; Accessible.name: text
+                }
+                Label { text: "Open a document"; color: window.accent; font.pixelSize: window.em * 1.2; font.bold: true; Layout.topMargin: 36; Layout.bottomMargin: 8 }
+                Hairline {}
+                FormatRow {
+                    objectName: "openGoreeMark"
+                    text: "GoreeMark"; format: "gmd"; enabled: gmdPreview.available
+                    detail: gmdPreview.available ? ".gmd documents and .gmdx packages" : "Not included in this build"
+                    onClicked: window.choose(["GoreeMark documents (*.gmd *.gmdx *.gmdx.age)"])
+                }
+                Hairline { visible: gmdPreview.available }
+                FormatRow {
+                    objectName: "openProtected"; visible: gmdPreview.available
+                    text: "Protected GoreeMark"; format: "protected"; detail: "Signed or encrypted packages, with keys you choose"
+                    onClicked: protectedPicker.open()
+                }
+                Hairline {}
+                FormatRow {
+                    objectName: "openText"
+                    text: "Text"; format: "text"; detail: "Plain text up to 2 MB"
+                    onClicked: window.choose(["Text documents (*.txt *.md *.markdown *.log)"])
+                }
+                Hairline {}
+                FormatRow { objectName: "openPdf"; text: "PDF"; format: "pdf"; detail: "Files you trust, up to 16 MB"; onClicked: trustDialog.open() }
+            }
+            ScrollBar.vertical: ScrollBar {}
+        }
+        // An open document fills the window under one slim bar.
+        ColumnLayout {
+            objectName: "openToolbar"
+            visible: window.opened && !window.focusMode
+            Layout.fillWidth: true; spacing: 0
+            RowLayout {
+                Layout.fillWidth: true; Layout.leftMargin: 16; Layout.rightMargin: 6; Layout.topMargin: 5; Layout.bottomMargin: 5; spacing: 8
+                ColumnLayout {
+                    spacing: 0; Layout.fillWidth: true
+                    Label { text: window.documentName || "Document"; textFormat: Text.PlainText; font.bold: true; font.pixelSize: window.em * 1.15; elide: Text.ElideMiddle; Layout.fillWidth: true }
+                    Label { text: "Read only"; color: window.roles["text-soft"]; font.pixelSize: window.em * 0.9 }
+                }
+                FlatButton { objectName: "closeDocument"; text: "Close"; onClicked: window.closeDocument() }
+            }
+            Hairline {}
+        }
+        Item {
+            visible: window.opened
+            Layout.fillWidth: true; Layout.fillHeight: true
             ScrollView {
-                anchors.fill: parent; anchors.margins: 14; clip: true
-                visible: documentPreview.ready && !window.pdfMode && !window.gmdMode
+                anchors.fill: parent; clip: true
+                visible: window.textOpen
                 TextArea {
                     id: reader; text: documentPreview.content; readOnly: true; selectByMouse: true
-                    textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
-                    font.pixelSize: 16; color: window.roles.text
+                    textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap; padding: 20
+                    font.pixelSize: window.em * 1.25; color: window.roles.text
+                    selectionColor: window.accent; selectedTextColor: window.roles.canvas
                     Accessible.name: "Document text, read only"
                     background: null
                 }
@@ -231,7 +377,8 @@ ApplicationWindow {
                 id: gmdLoader
                 objectName: "embeddedGoreeMark"
                 anchors.fill: parent
-                visible: window.gmdMode && !!gmdPreview.controller
+                visible: window.gmdOpen
+                onLoaded: item.dark = Qt.binding(() => window.dark)
             }
             Connections {
                 target: gmdPreview
@@ -241,18 +388,14 @@ ApplicationWindow {
                         gmdLoader.setSource("qrc:/goreemark/DocumentView.qml", {controller: gmdPreview.controller})
                 }
             }
-            Label {
-                anchors.centerIn: parent; width: parent.width-32
-                visible: window.gmdMode && !gmdPreview.controller
-                text: gmdPreview.status; textFormat: Text.PlainText; wrapMode: Text.Wrap
-            }
             Rectangle {
                 id: pageRail
                 objectName: "pageRail"
                 visible: !window.scrollMode && !window.focusMode && window.pagesOpen && window.pdfMode && pdfPreview.ready
                 anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
-                anchors.margins: 8; width: window.width < 560 ? 108 : 158
-                radius: 14; color: window.roles["surface-tonal"]
+                width: window.width < 560 ? 116 : 168
+                color: "transparent"
+                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: window.line }
                 ColumnLayout {
                     anchors.fill: parent; anchors.margins: 8; spacing: 5
                     Label { text: "Pages"; font.bold: true; color: window.roles.text }
@@ -265,7 +408,7 @@ ApplicationWindow {
                         objectName: "thumbList"
                         Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                         spacing: 6; model: pdfPreview.thumbnails
-                        delegate: RoundedButton {
+                        delegate: FlatButton {
                             required property var modelData
                             width: thumbList.width; height: 112
                             enabled: !pdfPreview.busy
@@ -282,7 +425,7 @@ ApplicationWindow {
                                 Label {
                                     visible: modelData.image.toString().length === 0
                                     text: modelData.failed ? "Unavailable" : "Loading…"
-                                    font.pixelSize: 10; Layout.alignment: Qt.AlignHCenter
+                                    font.pixelSize: window.em * 0.85; Layout.alignment: Qt.AlignHCenter
                                 }
                                 Label {
                                     text: (pdfPreview.page === modelData.page ? "• " : "") + "Page " + modelData.page
@@ -294,10 +437,10 @@ ApplicationWindow {
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        RoundedButton { text: "‹"; Layout.fillWidth: true; Accessible.name: "Previous page group"; enabled: !pdfPreview.busy && pdfPreview.thumbnailStart > 1; onClicked: pdfPreview.loadThumbnails(pdfPreview.thumbnailStart - 1) }
-                        RoundedButton { text: "›"; Layout.fillWidth: true; Accessible.name: "Next page group"; enabled: !pdfPreview.busy && pdfPreview.thumbnailStart > 0 && pdfPreview.thumbnailStart + 5 <= pdfPreview.pages; onClicked: pdfPreview.loadThumbnails(pdfPreview.thumbnailStart + 5) }
+                        FlatButton { text: "‹"; Layout.fillWidth: true; Accessible.name: "Previous page group"; enabled: !pdfPreview.busy && pdfPreview.thumbnailStart > 1; onClicked: pdfPreview.loadThumbnails(pdfPreview.thumbnailStart - 1) }
+                        FlatButton { text: "›"; Layout.fillWidth: true; Accessible.name: "Next page group"; enabled: !pdfPreview.busy && pdfPreview.thumbnailStart > 0 && pdfPreview.thumbnailStart + 5 <= pdfPreview.pages; onClicked: pdfPreview.loadThumbnails(pdfPreview.thumbnailStart + 5) }
                     }
-                    RoundedButton {
+                    FlatButton {
                         text: "Current"; Layout.fillWidth: true
                         Accessible.name: "Show previews around current page"
                         enabled: !pdfPreview.busy; onClicked: pdfPreview.loadThumbnails(pdfPreview.page)
@@ -309,7 +452,7 @@ ApplicationWindow {
                 objectName: "pdfCanvas"
                 anchors.left: pageRail.visible ? pageRail.right : parent.left
                 anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
-                anchors.margins: window.focusMode ? 4 : 14; clip: true
+                anchors.margins: window.focusMode ? 2 : 8; clip: true
                 visible: !window.scrollMode && window.pdfMode && pdfPreview.ready
                 contentWidth: Math.max(width, pageImage.width)
                 contentHeight: Math.max(height, pageImage.height)
@@ -353,7 +496,7 @@ ApplicationWindow {
                         return { image: "", failed: false }
                     }
                     width: readingList.width; height: readingList.slotHeight; spacing: 5
-                    RoundedButton {
+                    FlatButton {
                         id: pageButton
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "Page " + pageNumber + " · Open single"
@@ -371,134 +514,103 @@ ApplicationWindow {
                         Accessible.role: Accessible.Graphic
                         Rectangle {
                             anchors.fill: parent; visible: parent.status !== Image.Ready
-                            color: window.roles["surface-tonal"]; radius: 8
+                            color: window.roles["surface-tonal"]
                             Label { anchors.centerIn: parent; text: entry.failed ? "Page unavailable" : "Loading when visible…"; color: window.roles.text }
                         }
                     }
                 }
                 ScrollBar.vertical: ScrollBar {}
             }
-            ColumnLayout {
-                anchors.centerIn: parent; width: Math.min(parent.width - 40, 380)
-                visible: !window.gmdMode && (window.pdfMode ? !pdfPreview.ready : !documentPreview.ready); spacing: 12
-                Label { text: "Read without distractions"; color: window.roles.text; font.pixelSize: 24; font.bold: true; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-                Label { text: window.pdfMode ? pdfPreview.status : documentPreview.status; color: window.roles["text-soft"]; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-                Label { text: "Text and trusted PDF preview · More formats planned"; color: window.roles["text-soft"]; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-                BusyIndicator { running: pdfPreview.busy; visible: running }
-                RoundedButton { text: "Open document"; onClicked: picker.open() }
-            }
+            BusyIndicator { anchors.centerIn: parent; running: visible; visible: window.pdfOpen && !pdfPreview.ready; Accessible.name: "Opening" }
         }
-        Rectangle {
+        // One flat row of controls. Less used PDF controls are in Options.
+        ColumnLayout {
             objectName: "bottomBar"
-            visible: !window.gmdMode // GoreeMark documents have no controls here.
-            Layout.fillWidth: true; implicitHeight: Math.max(controls.implicitHeight, pdfControls.implicitHeight) + 20; radius: 18
-            color: window.roles["lens-solid"]; border.color: window.roles["outline-soft"]
+            visible: window.textOpen || window.pdfOpen && pdfPreview.ready
+            Layout.fillWidth: true; spacing: 0
+            Hairline {}
             RowLayout {
-                id: controls; anchors.fill: parent; anchors.margins: 10; spacing: 8
-                visible: !window.pdfMode && !window.gmdMode
+                visible: window.textOpen
+                Layout.fillWidth: true; Layout.margins: 8; spacing: 8
                 TextField {
-                    id: query; Layout.fillWidth: true; placeholderText: "Find exact text"
+                    id: query; Layout.fillWidth: true; Layout.leftMargin: 8; placeholderText: "Find exact text"
+                    font.pixelSize: window.em * 1.05; implicitHeight: Math.max(40, contentHeight + 16)
                     enabled: documentPreview.ready; Accessible.name: "Find exact text in document"
-                    background: Rectangle { radius: 12; color: window.roles.surface; border.color: query.activeFocus ? window.roles["focus-ring"] : window.roles["outline-soft"] }
+                    background: Rectangle { color: "transparent"; Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: query.activeFocus ? 2 : 1; color: query.activeFocus ? window.accent : window.roles.outline } }
                     onTextChanged: { window.searchOffset = 0; searchStatus.text = "" }
                     onAccepted: window.nextMatch()
                 }
-                RoundedButton { text: "Next"; enabled: documentPreview.ready && query.text.length > 0; onClicked: window.nextMatch() }
-                Label { id: searchStatus; color: window.roles["text-soft"]; visible: text.length > 0 }
-                Label { text: documentPreview.ready ? documentPreview.status : "Local only"; color: window.roles["text-soft"]; visible: window.width > 650 }
+                Label { id: searchStatus; color: window.roles["text-soft"]; visible: text.length > 0; Accessible.name: text }
+                FlatButton { text: "Next"; Accessible.name: "Next match"; enabled: documentPreview.ready && query.text.length > 0; onClicked: window.nextMatch() }
             }
             RowLayout {
-                id: pdfControls; anchors.fill: parent; anchors.margins: 10; spacing: 6
-                visible: window.pdfMode && !window.scrollMode
-                RoundedButton { text: "‹"; Accessible.name: "Previous page"; enabled: pdfPreview.ready && !pdfPreview.busy && pdfPreview.page > 1; onClicked: { pdfPreview.go(pdfPreview.page - 1); pdfCanvas.contentY = 0 } }
-                RoundedButton {
-                    text: pdfPreview.ready ? pdfPreview.page + " / " + pdfPreview.pages : "—"
-                    Accessible.name: "Go to page"
-                    enabled: pdfPreview.ready && !pdfPreview.busy
+                visible: window.pdfOpen
+                Layout.fillWidth: true; Layout.leftMargin: 4; Layout.rightMargin: 4; Layout.topMargin: 4; Layout.bottomMargin: 4; spacing: 2
+                readonly property int page: window.scrollMode ? window.visiblePage : pdfPreview.page
+                id: pageBar
+                FlatButton {
+                    text: "Previous"; Accessible.name: "Previous page"
+                    enabled: pageBar.page > 1 && (window.scrollMode || !pdfPreview.busy)
+                    onClicked: if (window.scrollMode) readingList.positionViewAtIndex(window.visiblePage - 2, ListView.Beginning); else { pdfPreview.go(pdfPreview.page - 1); pdfCanvas.contentY = 0 }
+                }
+                FlatButton {
+                    objectName: "pageNumber"
+                    text: pageBar.page + " / " + pdfPreview.pages; Accessible.name: "Page " + pageBar.page + " of " + pdfPreview.pages + ". Go to page"
+                    enabled: !window.scrollMode && !pdfPreview.busy; plain: window.scrollMode
                     onClicked: { jumpField.text = String(pdfPreview.page); pageDialog.open(); jumpField.forceActiveFocus(); jumpField.selectAll() }
                 }
-                RoundedButton { text: "›"; Accessible.name: "Next page"; enabled: pdfPreview.ready && !pdfPreview.busy && pdfPreview.page < pdfPreview.pages; onClicked: { pdfPreview.go(pdfPreview.page + 1); pdfCanvas.contentY = 0 } }
-                Item { Layout.fillWidth: true }
-                RoundedButton { text: "−"; Accessible.name: "Zoom out"; enabled: pdfPreview.ready && window.zoom > 1; onClicked: { window.zoom = Math.max(1, window.zoom - 0.25); pdfCanvas.returnToBounds() } }
-                Label { text: Math.round(window.zoom * 100) + "%"; color: window.roles.text }
-                RoundedButton { text: "+"; Accessible.name: "Zoom in"; enabled: pdfPreview.ready && window.zoom < 2.0; onClicked: window.zoom = Math.min(2.0, window.zoom + 0.25) }
-            }
-            RowLayout {
-                id: readingControls
-                anchors.fill: parent; anchors.margins: 10; spacing: 6
-                visible: window.pdfMode && window.scrollMode
-                RoundedButton { text: "‹"; Accessible.name: "Previous reading page"; enabled: window.visiblePage > 1; onClicked: readingList.positionViewAtIndex(window.visiblePage - 2, ListView.Beginning) }
+                FlatButton {
+                    text: "Next"; Accessible.name: "Next page"
+                    enabled: pageBar.page < pdfPreview.pages && (window.scrollMode || !pdfPreview.busy)
+                    onClicked: if (window.scrollMode) readingList.positionViewAtIndex(window.visiblePage, ListView.Beginning); else { pdfPreview.go(pdfPreview.page + 1); pdfCanvas.contentY = 0 }
+                }
                 Label {
-                    objectName: "visiblePageLabel"
-                    text: "Page " + window.visiblePage + " / " + pdfPreview.pages
-                    color: window.roles.text; Layout.fillWidth: true; elide: Text.ElideRight
+                    readonly property bool useful: !pdfPreview.status.startsWith("Read only")
+                    text: useful ? pdfPreview.status : ""; color: window.roles["text-soft"]; textFormat: Text.PlainText
+                    Layout.fillWidth: true; Layout.leftMargin: 8; elide: Text.ElideRight; Accessible.name: text
                 }
-                RoundedButton { text: "›"; Accessible.name: "Next reading page"; enabled: window.visiblePage < pdfPreview.pages; onClicked: readingList.positionViewAtIndex(window.visiblePage, ListView.Beginning) }
-                RoundedButton { text: "Single"; Accessible.name: "Open visible page"; enabled: !pdfPreview.busy; onClicked: window.selectReadingPage(window.visiblePage) }
-                RoundedButton { text: "Exit"; Accessible.name: "Exit scroll reading"; onClicked: window.exitScroll() }
-            }
-        }
-        RowLayout {
-            visible: window.pdfMode
-            Layout.fillWidth: true
-            spacing: 4
-            RoundedButton {
-                visible: !window.scrollMode
-                text: window.focusMode ? "Exit focus" : "Focus"
-                Accessible.name: window.focusMode ? "Exit focus reading mode" : "Enter focus reading mode"
-                enabled: window.focusMode || (pdfPreview.ready && !pdfPreview.busy)
-                onClicked: window.toggleFocus()
-            }
-            RoundedButton {
-                visible: !window.scrollMode
-                text: "Fit page"; Accessible.name: "Fit whole page"
-                enabled: pdfPreview.ready; checked: !window.fitWidth && window.zoom === 1
-                onClicked: window.setFit(false)
-            }
-            RoundedButton {
-                visible: !window.scrollMode
-                text: "Fit width"; Accessible.name: "Fit page width"
-                enabled: pdfPreview.ready; checked: window.fitWidth && window.zoom === 1
-                onClicked: window.setFit(true)
-            }
-            RoundedButton {
-                visible: !window.focusMode && !window.scrollMode
-                text: window.pagesOpen ? "Hide pages" : "Pages"
-                Accessible.name: window.pagesOpen ? "Hide page previews" : "Show page previews"
-                enabled: pdfPreview.ready && (!pdfPreview.busy || pdfPreview.thumbnailLoading)
-                onClicked: {
-                    window.pagesOpen = !window.pagesOpen
-                    if (window.pagesOpen) pdfPreview.loadThumbnails(pdfPreview.page)
-                    else pdfPreview.clearThumbnails()
+                RowLayout {
+                    visible: !window.scrollMode && window.width >= window.em * 46; spacing: 0
+                    FlatButton { text: "\u2212"; Accessible.name: "Zoom out"; enabled: window.zoom > 1; onClicked: window.zoomBy(-0.25) }
+                    Label { text: Math.round(window.zoom * 100) + "%"; font.pixelSize: window.em * 1.05; Accessible.name: "Zoom " + text }
+                    FlatButton { text: "+"; Accessible.name: "Zoom in"; enabled: window.zoom < 2.0; onClicked: window.zoomBy(0.25) }
                 }
-            }
-            RoundedButton {
-                visible: !window.scrollMode && !window.focusMode
-                text: "Scroll"; Accessible.name: "Read consecutive pages"
-                enabled: pdfPreview.ready && !pdfPreview.busy
-                onClicked: window.loadReadingGroup(pdfPreview.page)
-            }
-            Label {
-                visible: !window.focusMode || pdfPreview.busy || !pdfPreview.status.startsWith("Read only")
-                text: pdfPreview.status; color: window.roles["text-soft"]
-                Layout.fillWidth: true; wrapMode: Text.WordWrap; Accessible.name: text
-            }
-        }
-        RowLayout {
-            visible: window.pdfMode && pdfPreview.ready && !window.scrollMode
-            Layout.fillWidth: true; spacing: 6
-            RoundedButton {
-                objectName: "qualityButton"
-                text: pdfPreview.sharp ? "Sharp · 2400" : "Standard · 1600"
-                checked: pdfPreview.sharp
-                enabled: !pdfPreview.busy
-                Accessible.name: pdfPreview.sharp ? "Switch to standard rendering" : "Render sharper page"
-                onClicked: pdfPreview.setSharp(!pdfPreview.sharp)
-            }
-            Label {
-                Layout.fillWidth: true; elide: Text.ElideRight
-                text: pdfPreview.sharp ? "Higher detail · more memory" : "Read-only raster · Ctrl+2 for sharp"
-                color: window.roles["text-soft"]
+                FlatButton {
+                    id: optionsButton
+                    objectName: "optionsButton"
+                    text: "Options"; Accessible.name: "PDF options"; onClicked: options.open()
+                    Menu {
+                        id: options
+                        objectName: "pdfOptions"
+                        y: -height - 6; x: optionsButton.width - width; topPadding: 6; bottomPadding: 6; width: Math.max(230, window.em * 17)
+                        background: Rectangle { color: window.roles.surface; radius: 10; border.color: window.line }
+                        // Room for these on the bar is limited on a narrow window, so the menu always has them.
+                        OptionItem { text: "Zoom in"; enabled: !window.scrollMode && window.zoom < 2.0; onTriggered: window.zoomBy(0.25) }
+                        OptionItem { text: "Zoom out"; enabled: !window.scrollMode && window.zoom > 1; onTriggered: window.zoomBy(-0.25) }
+                        OptionItem { text: window.fitWidth ? "Fit page" : "Fit width"; enabled: !window.scrollMode; onTriggered: window.setFit(!window.fitWidth) }
+                        OptionItem {
+                            objectName: "qualityButton"
+                            text: pdfPreview.sharp ? "Standard page" : "Sharper page"; enabled: !window.scrollMode && !pdfPreview.busy
+                            onTriggered: pdfPreview.setSharp(!pdfPreview.sharp)
+                        }
+                        MenuSeparator { topPadding: 4; bottomPadding: 4; leftPadding: 0; rightPadding: 0; contentItem: Rectangle { implicitHeight: 1; color: window.line } }
+                        OptionItem {
+                            text: window.pagesOpen ? "Hide pages" : "Pages"
+                            enabled: !window.scrollMode && !window.focusMode && (!pdfPreview.busy || pdfPreview.thumbnailLoading)
+                            onTriggered: {
+                                window.pagesOpen = !window.pagesOpen
+                                if (window.pagesOpen) pdfPreview.loadThumbnails(pdfPreview.page)
+                                else pdfPreview.clearThumbnails()
+                            }
+                        }
+                        OptionItem {
+                            text: window.scrollMode ? "Single page" : "Scroll pages"; enabled: !pdfPreview.busy && !window.focusMode
+                            onTriggered: window.scrollMode ? window.selectReadingPage(window.visiblePage) : window.loadReadingGroup(pdfPreview.page)
+                        }
+                        OptionItem { text: "Back to page " + pdfPreview.page; visible: window.scrollMode; onTriggered: window.exitScroll() }
+                        OptionItem { text: window.focusMode ? "Exit focus" : "Focus"; enabled: window.focusMode || !window.scrollMode && !pdfPreview.busy; onTriggered: window.toggleFocus() }
+                    }
+                }
             }
         }
     }
