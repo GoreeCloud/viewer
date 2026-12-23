@@ -11,7 +11,7 @@ Nothing in this list is implemented. Order shows priority, not a date. The full 
 
 | Priority | Feature | Depends on | Accepted when |
 | --- | --- | --- | --- |
-| 1 | Flat reading screen for Linux, matching Android | Screenshot review | No cards; light, dark and large text reviewed on real screenshots |
+| 1 | Flat reading screen for Linux, matching Android | Screenshot review | No cards; notes, tips and warnings are labeled; light, dark and large text reviewed on real screenshots |
 | 2 | GoreeMark packages, encrypted files and signatures on Android | Key handling design | Files open or are refused exactly as on desktop |
 | 3 | Opening files from other apps | Physical-phone check | Only the chosen file is readable, and refusals are clear |
 | 4 | Formatted Markdown, images and saved reading positions | Milestone 2 | Sample files match expected results without changing the source |

@@ -26,4 +26,4 @@ Implemented means present on this branch with tests on synthetic files. It does 
 - **Physical Android device:** the GoreeMark and PDF device checks passed on one phone (Android API 37) with alpha.14 and alpha.15, in the light theme at normal text size. Later versions have not been tested on a phone.
 
 ## Known limits
-Trusted or synthetic documents only. TalkBack use, tablets, hostile files and release signing are not qualified. The Linux app has not been checked on a real desktop since 2026-12-14, and its GoreeMark view has light colors only.
+Trusted or synthetic documents only. TalkBack use, tablets, hostile files and release signing are not qualified. The Linux app has not been checked on a real desktop since 2026-12-14, and its GoreeMark view has light colors only and does not label notes, tips and warnings.

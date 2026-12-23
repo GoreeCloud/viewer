@@ -300,6 +300,8 @@ int main(int argc, char **argv) {
             if(c->property("trust").toString()!=expected.value("trust").toString()){app.exit(148);return;}
             const auto image=window->grabWindow();
             if(!drawn||image.isNull()){app.exit(149);return;}
+            auto *bar=findVisual(window->contentItem(),"bottomBar");
+            if(!bar||bar->isVisible()){app.exit(151);return;}
             if(!shot.isEmpty()&&!image.save(shot,"PNG")){app.exit(150);return;}
             app.exit(0);
         });
