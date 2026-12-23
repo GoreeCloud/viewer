@@ -20,6 +20,8 @@ import java.io.File
 import java.nio.ByteBuffer
 
 /** Synthetic isolation, model parity, refusal and on-screen checks. No personal documents. */
+private const val HOME = ".gmd files"
+
 internal class GoreeMarkChecks(private val host: Instrumentation) {
     private var step = "start"
     private val targetContext = host.targetContext
@@ -142,7 +144,7 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             check(targetContext.cacheDir.listFiles()?.none { it.name.startsWith("viewer-gmd-") } == true)
             step = "home screen"
             val activity = host.startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
-            await("Open GoreeMark"); capture("home.png")
+            await(HOME); await("Plain text up to"); await("Files you trust"); capture("home.png")
             var lightBar = false
             host.runOnMainSync {
                 lightBar = checkNotNull(activity.window.insetsController).systemBarsAppearance and WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS != 0
@@ -156,8 +158,8 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
                     if (intent.action == Intent.ACTION_OPEN_DOCUMENT) Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(next)) else null
             }
             host.addMonitor(picker)
-            press("Open GoreeMark")
-            await("not authenticated"); await("Read only")
+            press(HOME)
+            await("not authenticated"); await("Read only"); await("viewer-synthetic")
             val heading = await("Family learning")
             check(heading.isHeading) { "Heading is not announced as a heading." }
             capture("document-1.png")
@@ -183,14 +185,33 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             scrollTo("Not available in this Android preview"); scrollTo("The end."); capture("document-3.png")
             step = "refused file clears the screen"
             next = store("viewer-synthetic.txt", "# Not GoreeMark".toByteArray())
-            press("Open GoreeMark")
+            press("Close"); await(HOME)
+            check(find("The end.") == null) { "Closed document is still shown." }
+            press(HOME)
             await("This is not a valid GoreeMark document.")
             check(find("The end.") == null) { "Previous document is still shown." }
             capture("refused.png")
+            step = "text document"
+            next = store("viewer-notes.txt", ("Garden notes\n\n" + "Water the herbs each morning. ".repeat(12)).toByteArray())
+            press("Plain text up to")
+            await("Garden notes"); await("Find exact text"); await("viewer-notes"); capture("text.png")
+            check(find("not a valid GoreeMark") == null) { "Old message is still shown." }
+            press("Close")
+            step = "PDF document"
+            next = store("viewer-pages.pdf", host.context.assets.open("synthetic.pdf").use { it.readBytes() })
+            press("Files you trust"); press("Continue")
+            await("1 / 2"); await("viewer-pages"); capture("pdf.png")
+            press("Next"); await("2 / 2")
+            press("Pages"); await("Current page"); settled(); capture("pdf-pages.png"); press("Done")
+            step = "back returns home"
+            settled()
+            host.runOnMainSync { activity.onBackPressedDispatcher.onBackPressed() }
+            await(HOME)
+            check(!activity.isFinishing) { "Back closed the app instead of the document." }
             host.removeMonitor(picker)
             host.runOnMainSync { activity.finish() }
             clean()
-            result.putString("stream", "PASS: isolated worker, desktop model parity, refusal and recovery, frame faults, no engine in app process, unchanged source, cleanup, opening a stored file from the button, heading semantics, tables, scrolling, quiz and refused file.\n")
+            result.putString("stream", "PASS: isolated worker, desktop model parity, refusal and recovery, frame faults, no engine in app process, unchanged source, cleanup, opening a stored file from the button, heading semantics, tables, scrolling, quiz, refused file, text and PDF screens, and back.\n")
             host.finish(Activity.RESULT_OK, result)
         } catch (e: Throwable) {
             runCatching { capture("failure.png") }

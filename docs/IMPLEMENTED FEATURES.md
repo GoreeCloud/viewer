@@ -3,14 +3,15 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.1 |
+| Internal document revision | rev.2 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T07:35:17+00:00 |
+| Last edited | 2026-12-23T08:40:31+00:00 |
 
 Implemented means present on this branch with tests on synthetic files. It does not mean released or independently reviewed.
 
 | Capability | Linux | Android | Details |
 | --- | --- | --- | --- |
+| Flat home screen, full-screen documents with the file name | No | Yes | [CHANGELOG.md](../CHANGELOG.md) |
 | Text preview with search, up to 2 MiB | Yes | Yes | [FOUNDATION.md](FOUNDATION.md) |
 | Trusted PDF viewing in an isolated process | Yes | Yes | [PDF-PREVIEW.md](PDF-PREVIEW.md), [ALPHA5-RENDERER-RESILIENCE.md](ALPHA5-RENDERER-RESILIENCE.md) |
 | Page navigation, reading modes, continuous reading, sharp pages | Yes | Yes | [ALPHA10-SHARP-RENDERING.md](ALPHA10-SHARP-RENDERING.md) and the earlier alpha documents |

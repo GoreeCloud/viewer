@@ -3,14 +3,15 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.1 |
+| Internal document revision | rev.2 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T07:35:17+00:00 |
+| Last edited | 2026-12-23T08:40:31+00:00 |
 
 The full entries are in the root [CHANGELOG.md](../CHANGELOG.md). That file stays the only complete list, so the two cannot disagree. Every version is a development candidate, and none has been released.
 
 | Version | Date | Main change |
 | --- | --- | --- |
+| 0.1.0-alpha.13 | 2026-12-23 | New Android home screen and full-screen documents |
 | 0.1.0-alpha.12 | 2026-12-23 | Tables and a flat reading page for GoreeMark on Android |
 | 0.1.0-alpha.11 | 2026-12-22 | Read-only GoreeMark source on Android |
 | No version change | 2026-12-14 | GoreeMark viewing and protected opening on Linux |
