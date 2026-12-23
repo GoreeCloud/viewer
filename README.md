@@ -9,7 +9,7 @@
 
 **Open anything. Read beautifully. Stay in control.**
 
-A native, local-first universal document viewer for Linux and Android under development. The 0.1.0-alpha.14 development candidate provides bounded read-only UTF-8 text preview and trusted PDF page rendering on Linux and Android. Full PDF fidelity, untrusted-document security, Office rendering, annotations, OCR, comparison and optional secure ecosystem integrations remain planned.
+A native, local-first universal document viewer for Linux and Android under development. The 0.1.0-alpha.15 development candidate provides bounded read-only UTF-8 text preview and trusted PDF page rendering on Linux and Android. Full PDF fidelity, untrusted-document security, Office rendering, annotations, OCR, comparison and optional secure ecosystem integrations remain planned.
 
 Read the [implemented features](docs/IMPLEMENTED%20FEATURES.md), [planned features](docs/PLANNED%20FEATURES.md), [roadmap](docs/ROADMAP.md), [integrations](docs/INTEGRATIONS.md), [competitive objectives](docs/COMPETITIVE-OBJECTIVES.md) and [change log](docs/CHANGELOGS.md).
 

@@ -412,59 +412,53 @@ private fun Reader() {
                 }
             }
             if (pdfPage != null && scrollMode) ToolStrip {
-                Column(Modifier.fillMaxWidth()) {
-                    Text("Page ${visibleReadingPage + 1} of ${pdfPage.total}", style = MaterialTheme.typography.titleSmall)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { scope.launch { readingListState.scrollToItem(visibleReadingPage - 1) } }, enabled = visibleReadingPage > 0) { Text("Previous") }
-                        TextButton(onClick = {
-                            val target = visibleReadingPage
-                            val raster = readingPages[target]
-                            if (raster != null) { pdf = raster; exitScroll() }
-                            else { exitScroll(); goTo(target, PdfPreview.MAX_SIDE) }
-                        }, enabled = !loading) { Text("Single") }
-                        TextButton(onClick = { scope.launch { readingListState.scrollToItem(visibleReadingPage + 1) } }, enabled = visibleReadingPage + 1 < pdfPage.total) { Text("Next") }
-                        TextButton(onClick = { exitScroll() }) { Text("Exit") }
+                PageBar(
+                    visibleReadingPage, pdfPage.total, visibleReadingPage > 0, visibleReadingPage + 1 < pdfPage.total,
+                    { scope.launch { readingListState.scrollToItem(visibleReadingPage - 1) } },
+                    { scope.launch { readingListState.scrollToItem(visibleReadingPage + 1) } }, onPage = null, pageEnabled = false
+                ) { close ->
+                    Option("Single page", enabled = !loading) {
+                        close()
+                        val target = visibleReadingPage
+                        val raster = readingPages[target]
+                        if (raster != null) { pdf = raster; exitScroll() }
+                        else { exitScroll(); goTo(target, PdfPreview.MAX_SIDE) }
                     }
-                    if (loading) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        TextButton(onClick = { pdfJob?.cancel() }) { Text("Cancel loading") }
-                    } else if (visibleReadingPage !in readingPages) {
-                        TextButton(onClick = {
-                            readingFailed = readingFailed - visibleReadingPage
-                            loadReading(visibleReadingPage)
-                        }) { Text("Retry page") }
-                    }
+                    Option("Back to page ${pdfPage.page + 1}") { close(); exitScroll() }
+                }
+                if (loading) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    TextButton(onClick = { pdfJob?.cancel() }) { Text("Cancel loading") }
+                } else if (visibleReadingPage !in readingPages) {
+                    TextButton(onClick = {
+                        readingFailed = readingFailed - visibleReadingPage
+                        loadReading(visibleReadingPage)
+                    }) { Text("Retry page") }
                 }
             } else if (pdfPage != null) ToolStrip {
-                Column(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        OutlinedButton(onClick = { goTo(pdfPage.page - 1) }, enabled = !loading && pdfPage.page > 0) { Text("Previous") }
-                        TextButton(onClick = { pageInput = (pdfPage.page + 1).toString(); pageDialog = true }, enabled = !loading) { Text("${pdfPage.page + 1} / ${pdfPage.total}") }
-                        OutlinedButton(onClick = { goTo(pdfPage.page + 1) }, enabled = !loading && pdfPage.page + 1 < pdfPage.total) { Text("Next") }
+                PageBar(
+                    pdfPage.page, pdfPage.total, !loading && pdfPage.page > 0, !loading && pdfPage.page + 1 < pdfPage.total,
+                    { goTo(pdfPage.page - 1) }, { goTo(pdfPage.page + 1) },
+                    { pageInput = (pdfPage.page + 1).toString(); pageDialog = true }, !loading
+                ) { close ->
+                    ZoomOption(zoom) { zoom = it }
+                    if (zoom != 1f) Option("Reset zoom") { zoom = 1f }
+                    Option(if (fitWidth) "Fit page" else "Fit width") { close(); fitWidth = !fitWidth; zoom = 1f }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    if (!focusMode) {
+                        Option("Pages", enabled = !loading) { close(); loadPages(pdfPage.page) }
+                        Option("Scroll pages", enabled = !loading) { close(); loadReading(pdfPage.page) }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { zoom = (zoom - .25f).coerceAtLeast(1f) }, enabled = zoom > 1f) { Text("Zoom out") }
-                        Text("${(zoom * 100).toInt()}%", modifier = Modifier.padding(top = 10.dp))
-                        TextButton(onClick = { zoom = (zoom + .25f).coerceAtMost(2f) }, enabled = zoom < 2f) { Text("Zoom in") }
+                    Option(if (focusMode) "Exit focus" else "Focus", enabled = focusMode || !loading) { close(); focusMode = !focusMode }
+                    Option("Sharper page", enabled = !loading, state = if (pdfPage.sharp) "On" else "Off") {
+                        close(); goTo(pdfPage.page, if (pdfPage.sharp) PdfPreview.MAX_SIDE else PdfPreview.SHARP_SIDE)
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        if (!focusMode) TextButton(onClick = { loadPages(pdfPage.page) }, enabled = !loading) { Text("Pages") }
-                        TextButton(onClick = { fitWidth = !fitWidth; zoom = 1f }) { Text(if (fitWidth) "Fit page" else "Fit width") }
-                        if (zoom != 1f) TextButton(onClick = { zoom = 1f }) { Text("Reset") }
-                        TextButton(onClick = { focusMode = !focusMode }, enabled = focusMode || !loading) { Text(if (focusMode) "Exit focus" else "Focus") }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        if (!focusMode) TextButton(onClick = { loadReading(pdfPage.page) }, enabled = !loading) { Text("Scroll pages") }
-                        OutlinedButton(onClick = {
-                            goTo(pdfPage.page, if (pdfPage.sharp) PdfPreview.MAX_SIDE else PdfPreview.SHARP_SIDE)
-                        }, enabled = !loading) { Text(if (pdfPage.sharp) "Sharp · 2400" else "Standard · 1600") }
-                    }
-                    if (loading) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        if (focusMode) TextButton(onClick = { pdfJob?.cancel() }) { Text("Cancel rendering") }
-                    }
-                    if (status != "Read only · Local preview") Text(status, style = MaterialTheme.typography.bodySmall)
                 }
+                if (loading) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (focusMode) TextButton(onClick = { pdfJob?.cancel() }) { Text("Cancel rendering") }
+                }
+                if (status != "Read only · Local preview") Text(status, style = MaterialTheme.typography.bodySmall)
             }
             if (text != null) ToolStrip {
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
