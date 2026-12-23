@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /** One row for turning pages. Everything else is in the Options menu above it, so the page keeps the space. */
 @Composable
@@ -45,12 +46,12 @@ internal fun Option(label: String, enabled: Boolean = true, state: String? = nul
 @Composable
 internal fun ZoomOption(zoom: Float, onZoom: (Float) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Zoom ${(zoom * 100).toInt()}%", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface,
+        Text("Zoom ${(zoom * 100).roundToInt()}%", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-        IconButton(onClick = { onZoom((zoom - .25f).coerceAtLeast(1f)) }, enabled = zoom > 1f) {
+        IconButton(onClick = { onZoom(ReadingLayout.stepZoom(zoom, up = false)) }, enabled = zoom > 1f) {
             Text("\u2212", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { contentDescription = "Zoom out" })
         }
-        IconButton(onClick = { onZoom((zoom + .25f).coerceAtMost(2f)) }, enabled = zoom < 2f) {
+        IconButton(onClick = { onZoom(ReadingLayout.stepZoom(zoom, up = true)) }, enabled = zoom < 2f) {
             Text("+", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { contentDescription = "Zoom in" })
         }
     }

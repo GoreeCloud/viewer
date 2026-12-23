@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.4 |
+| Internal document revision | rev.5 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T13:18:34+00:00 |
+| Last edited | 2026-12-23T16:34:58+00:00 |
 
 Implemented means present on this branch with tests on synthetic files. It does not mean released or independently reviewed.
 
@@ -17,13 +17,14 @@ Implemented means present on this branch with tests on synthetic files. It does 
 | Trusted PDF viewing in an isolated process | Yes | Yes | [PDF-PREVIEW.md](PDF-PREVIEW.md), [ALPHA5-RENDERER-RESILIENCE.md](ALPHA5-RENDERER-RESILIENCE.md) |
 | Page navigation, reading modes, continuous reading, sharp pages | Yes | Yes | [ALPHA10-SHARP-RENDERING.md](ALPHA10-SHARP-RENDERING.md) and the earlier alpha documents |
 | One row of PDF controls with an Options menu | No | Yes | [CHANGELOG.md](../CHANGELOG.md) |
+| Two-finger zoom on a PDF page, 100% to 200% | No | Yes | [CHANGELOG.md](../CHANGELOG.md) |
 | GoreeMark `.gmd` source, read-only | Optional build | Yes | [GOREEMARK.md](GOREEMARK.md) |
 | GoreeMark packages, signatures, encryption and forms | Optional build | No | [GOREEMARK.md](GOREEMARK.md) |
 
 ## Evidence
 - **Hosted on every change:** the Rust core, the Android build, unit tests, and device checks in an Android 15 emulator.
 - **Local only:** the Linux app and its Qt tests. They have not been repeated since 2026-12-14.
-- **Physical Android device:** the GoreeMark and PDF device checks passed on one phone (Android API 37) with alpha.14, in the light theme at normal text size. Later versions have not been tested on a phone.
+- **Physical Android device:** the GoreeMark and PDF device checks passed on one phone (Android API 37) with alpha.14 and alpha.15, in the light theme at normal text size. Later versions have not been tested on a phone.
 
 ## Known limits
 Trusted or synthetic documents only. TalkBack use, tablets, hostile files and release signing are not qualified. The Linux build still uses GoreeMark dev.13.

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.goreecloud.viewer
 
+import android.accessibilityservice.AccessibilityService
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.ContentValues
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
@@ -14,6 +16,8 @@ import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.WindowInsetsController
 import android.view.accessibility.AccessibilityNodeInfo
 import java.io.File
@@ -95,6 +99,46 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
         await(text); settled()
         val button = generateSequence(checkNotNull(find(text)) { "Moved off screen: $text" }) { it.parent }.first { it.isClickable }
         check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Could not press: $text" }
+    }
+    /** Real touches: [path] gives the finger positions from 0 to 1. The fingers rest at the end, so nothing is flung. */
+    private fun touch(path: (Float) -> List<Pair<Float, Float>>) {
+        val start = SystemClock.uptimeMillis()
+        fun send(action: Int, at: Float, count: Int) {
+            val points = path(at).take(count)
+            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, points.size,
+                Array(points.size) { i -> MotionEvent.PointerProperties().apply { id = i; toolType = MotionEvent.TOOL_TYPE_FINGER } },
+                Array(points.size) { i -> MotionEvent.PointerCoords().apply { x = points[i].first; y = points[i].second; pressure = 1f; size = 1f } },
+                0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+            check(uiAutomation.injectInputEvent(event, true)) { "Touch was not delivered." }
+            event.recycle()
+        }
+        val fingers = path(0f).size
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        send(MotionEvent.ACTION_DOWN, 0f, 1)
+        if (fingers == 2) send(MotionEvent.ACTION_POINTER_DOWN or second, 0f, 2)
+        for (i in 1..30) { SystemClock.sleep(16); send(MotionEvent.ACTION_MOVE, i / 30f, fingers) }
+        repeat(10) { SystemClock.sleep(16); send(MotionEvent.ACTION_MOVE, 1f, fingers) }
+        if (fingers == 2) send(MotionEvent.ACTION_POINTER_UP or second, 1f, 2)
+        send(MotionEvent.ACTION_UP, 1f, 1)
+        settled()
+    }
+    /** Where the colored area of the test page starts on row [y], searching left from its middle. */
+    private fun coloredFrom(y: Int): Int {
+        host.waitForIdleSync(); SystemClock.sleep(500)
+        val shot = checkNotNull(uiAutomation.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
+        fun white(x: Int) = shot.getPixel(x, y).let { Color.red(it) > 200 && Color.green(it) > 200 && Color.blue(it) > 200 }
+        var x = shot.width / 2
+        check(!white(x)) { "Test page is not where it should be." }
+        while (x > 0 && !white(x)) x--
+        shot.recycle()
+        return x + 1
+    }
+    private fun zoomLevel(): Int {
+        press("Options")
+        val level = checkNotNull(Regex("Zoom (\\d+)%").find(await("Zoom 1").text)).groupValues[1].toInt()
+        uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        await("viewer-pages"); settled()
+        return level
     }
     private val stored = mutableListOf<Uri>()
     private fun store(name: String, bytes: ByteArray): Uri {
@@ -212,7 +256,26 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             settled(); capture("pdf-options.png")
             press("Zoom in"); await("Zoom 125%"); press("Zoom in"); await("Zoom 150%")
             press("Reset zoom"); await("Zoom 100%")
-            press("Focus"); await("Options"); settled()
+            uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK); await("viewer-pages"); settled()
+            step = "two-finger zoom"
+            val row = Rect().also(await("PDF page 2 of 2")::getBoundsInScreen).centerY()
+            val edge = coloredFrom(row)
+            fun pinch(from: Float, to: Float) = touch { t -> (from + (to - from) * t).let { gap -> listOf(edge.toFloat() to row - gap / 2, edge.toFloat() to row + gap / 2) } }
+            pinch(300f, 480f)
+            val zoomed = coloredFrom(row)
+            check(kotlin.math.abs(zoomed - edge) <= 6) { "The page moved away from the fingers: $edge to $zoomed." }
+            capture("pdf-zoomed.png")
+            val level = zoomLevel()
+            check(level in 155..165) { "Zoom is $level% instead of about 160%." }
+            // One finger still scrolls, here back to the left edge of the page.
+            touch { t -> listOf(targetContext.resources.displayMetrics.widthPixels / 2f + 300f * t to row.toFloat()) }
+            val scrolled = coloredFrom(row)
+            check(scrolled > zoomed + 40) { "One finger does not scroll: $zoomed to $scrolled." }
+            pinch(480f, 200f)
+            check(zoomLevel() == 100) { "Pinching in does not return to the whole page." }
+            check(kotlin.math.abs(coloredFrom(row) - edge) <= 2) { "The whole page is not back in place." }
+            step = "PDF controls"
+            press("Options"); press("Focus"); await("Options"); settled()
             check(find("viewer-pages") == null) { "Focus still shows the document bar." }
             press("Options"); press("Exit focus"); await("viewer-pages")
             press("Options"); press("Sharper page"); await("Options"); settled()

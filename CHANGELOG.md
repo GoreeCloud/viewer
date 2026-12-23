@@ -111,3 +111,10 @@
 - Options opens a menu above the row with zoom, fit, pages, scrolling, focus and the sharper page. It stays open while zooming, and the page stays visible beside it.
 - The scrolling view uses the same row. Its Single and Exit buttons are now "Single page" and "Back to page N" in Options.
 - Screen readers hear the page number as "Page 1 of 2" and the zoom level when it changes.
+
+## 0.1.0-alpha.16 — development candidate (2026-12-23)
+
+- Two fingers zoom a PDF page on Android, from 100% to 200%. The spot between the fingers stays in place, and moving both fingers moves the page.
+- One finger scrolls as before. The zoom steps in Options stay, for one-handed use and screen readers.
+- The zoom steps and the sharper page keep the reading place. They used to jump back to the top left.
+- The scrolling view of all pages does not zoom yet.

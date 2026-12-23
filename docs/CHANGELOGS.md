@@ -3,14 +3,15 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.4 |
+| Internal document revision | rev.5 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T13:18:34+00:00 |
+| Last edited | 2026-12-23T16:34:58+00:00 |
 
 The full entries are in the root [CHANGELOG.md](../CHANGELOG.md). That file stays the only complete list, so the two cannot disagree. Every version is a development candidate, and none has been released.
 
 | Version | Date | Main change |
 | --- | --- | --- |
+| 0.1.0-alpha.16 | 2026-12-23 | Two-finger zoom for PDF pages on Android |
 | 0.1.0-alpha.15 | 2026-12-23 | One row of PDF controls with an Options menu on Android |
 | 0.1.0-alpha.14 | 2026-12-23 | Official icon on Android |
 | 0.1.0-alpha.13 | 2026-12-23 | New Android home screen and full-screen documents |

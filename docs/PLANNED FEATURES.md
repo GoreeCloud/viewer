@@ -3,17 +3,16 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.4 |
+| Internal document revision | rev.5 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T13:20:29+00:00 |
+| Last edited | 2026-12-23T16:34:58+00:00 |
 
 Nothing in this list is implemented. Order shows priority, not a date. The full product plan is in the owner's OpenCloud project records.
 
 | Priority | Feature | Depends on | Accepted when |
 | --- | --- | --- | --- |
-| 1 | Zooming PDF pages with two fingers | None | Pinching zooms around the fingers, and the menu still offers every step |
-| 2 | Current GoreeMark and the official icon on Linux | Qt build in hosted CI | The Linux app shows the same document as Android, with hosted Qt tests |
-| 3 | GoreeMark packages, encrypted files and signatures on Android | Key handling design | Files open or are refused exactly as on desktop |
-| 4 | Opening files from other apps | Physical-phone check | Only the chosen file is readable, and refusals are clear |
-| 5 | Formatted Markdown, images and saved reading positions | Milestone 2 | Sample files match expected results without changing the source |
-| 6 | Annotations, library, printing and more formats | Milestones 3 and 4 | Per-format tests on both platforms |
+| 1 | Current GoreeMark and the official icon on Linux | Qt build in hosted CI | The Linux app shows the same document as Android, with hosted Qt tests |
+| 2 | GoreeMark packages, encrypted files and signatures on Android | Key handling design | Files open or are refused exactly as on desktop |
+| 3 | Opening files from other apps | Physical-phone check | Only the chosen file is readable, and refusals are clear |
+| 4 | Formatted Markdown, images and saved reading positions | Milestone 2 | Sample files match expected results without changing the source |
+| 5 | Annotations, library, printing and more formats | Milestones 3 and 4 | Per-format tests on both platforms |
