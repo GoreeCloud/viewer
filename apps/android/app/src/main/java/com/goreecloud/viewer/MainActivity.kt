@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -29,7 +28,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -69,8 +67,7 @@ private fun Reader() {
     var query by remember { mutableStateOf("") }
     var pdf by remember { mutableStateOf<PdfPreview.Page?>(null) }
     var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var zoom by remember { mutableStateOf(1f) }
-    var fitWidth by remember { mutableStateOf(false) }
+    val pageZoom = remember { PageZoom() }
     var focusMode by remember { mutableStateOf(false) }
     var trustDialog by remember { mutableStateOf(false) }
     var pageDialog by remember { mutableStateOf(false) }
@@ -175,9 +172,13 @@ private fun Reader() {
     fun clearDocument() {
         exitScroll()
         closePages()
-        focusMode = false; fitWidth = false
-        content = null; goreeMark = null; pdf = null; pdfBytes = null; query = ""; zoom = 1f; pageDialog = false; pageInput = ""
+        focusMode = false; pageZoom.reset()
+        content = null; goreeMark = null; pdf = null; pdfBytes = null; query = ""; pageDialog = false; pageInput = ""
         status = ""; problem = false; name = ""
+    }
+    fun show(page: PdfPreview.Page) {
+        if (page.page != pdf?.page) pageZoom.toTop()
+        pdf = page
     }
     fun goTo(index: Int, side: Int = if (pdf?.sharp == true) PdfPreview.SHARP_SIDE else PdfPreview.MAX_SIDE) {
         val bytes = pdfBytes ?: return
@@ -189,7 +190,7 @@ private fun Reader() {
             try {
                 val result = runInterruptible(Dispatchers.IO) { PdfPreview.render(context, bytes, index, side) }
                 if (result.total != current.total) { result.bitmap.recycle(); error("Page count changed.") }
-                pdf = result
+                show(result)
                 status = "Read only · Local preview"
             } catch (e: CancellationException) { status = "Rendering canceled; previous page retained."; throw e }
             catch (_: Exception) { status = "Page render failed; previous page retained." }
@@ -369,7 +370,7 @@ private fun Reader() {
                                 val raster = readingPages[index]
                                 Column(Modifier.fillMaxWidth().height(slotHeight), horizontalAlignment = Alignment.CenterHorizontally) {
                                     TextButton(onClick = {
-                                        if (raster != null) { pdf = raster; exitScroll(); status = "Read only · Local preview" }
+                                        if (raster != null) { show(raster); exitScroll(); status = "Read only · Local preview" }
                                         else { exitScroll(); goTo(index, PdfPreview.MAX_SIDE) }
                                     }, enabled = !loading) { Text("Page ${index + 1} · Open single") }
                                     if (raster != null) {
@@ -384,27 +385,9 @@ private fun Reader() {
                             }
                         }
                     }
-                } else if (pdfPage != null) key(pdfPage.page) {
-                    BoxWithConstraints(Modifier.fillMaxSize().padding(if (focusMode) 2.dp else 8.dp)) {
-                        val density = LocalDensity.current
-                        val size = ReadingLayout.page(
-                            constraints.maxWidth.coerceAtLeast(1).toFloat(),
-                            constraints.maxHeight.coerceAtLeast(1).toFloat(),
-                            pdfPage.bitmap.width, pdfPage.bitmap.height, fitWidth, zoom
-                        )
-                        val w = with(density) { size.width.toDp() }
-                        val h = with(density) { size.height.toDp() }
-                        val contentWidth = maxOf(maxWidth, w)
-                        val contentHeight = maxOf(maxHeight, h)
-                        key(fitWidth, zoom, focusMode) {
-                            Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).verticalScroll(rememberScrollState())) {
-                                Box(Modifier.size(contentWidth, contentHeight), contentAlignment = Alignment.Center) {
-                                    Image(pdfPage.bitmap.asImageBitmap(), contentDescription = "PDF page ${pdfPage.page + 1} of ${pdfPage.total}",
-                                        modifier = Modifier.size(w, h), contentScale = ContentScale.Fit)
-                                }
-                            }
-                        }
-                    }
+                } else if (pdfPage != null) {
+                    PdfPageView(pdfPage.bitmap, "PDF page ${pdfPage.page + 1} of ${pdfPage.total}", pageZoom,
+                        Modifier.fillMaxSize().padding(if (focusMode) 2.dp else 8.dp))
                 } else if (marked != null) GoreeMarkView(marked, Modifier.fillMaxSize())
                 else if (text != null) SelectionContainer {
                     Text(annotated, modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -421,7 +404,7 @@ private fun Reader() {
                         close()
                         val target = visibleReadingPage
                         val raster = readingPages[target]
-                        if (raster != null) { pdf = raster; exitScroll() }
+                        if (raster != null) { show(raster); exitScroll() }
                         else { exitScroll(); goTo(target, PdfPreview.MAX_SIDE) }
                     }
                     Option("Back to page ${pdfPage.page + 1}") { close(); exitScroll() }
@@ -441,9 +424,9 @@ private fun Reader() {
                     { goTo(pdfPage.page - 1) }, { goTo(pdfPage.page + 1) },
                     { pageInput = (pdfPage.page + 1).toString(); pageDialog = true }, !loading
                 ) { close ->
-                    ZoomOption(zoom) { zoom = it }
-                    if (zoom != 1f) Option("Reset zoom") { zoom = 1f }
-                    Option(if (fitWidth) "Fit page" else "Fit width") { close(); fitWidth = !fitWidth; zoom = 1f }
+                    ZoomOption(pageZoom.zoom) { pageZoom.change(it) }
+                    if (pageZoom.zoom != 1f) Option("Reset zoom") { pageZoom.change(1f) }
+                    Option(if (pageZoom.fitWidth) "Fit page" else "Fit width") { close(); pageZoom.toggleFit() }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     if (!focusMode) {
                         Option("Pages", enabled = !loading) { close(); loadPages(pdfPage.page) }
