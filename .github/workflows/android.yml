@@ -52,6 +52,9 @@ jobs:
           results=app/build/test-results/testDebugUnitTest
           test -f "$results/TEST-com.goreecloud.viewer.GoreeMarkTest.xml"
           for xml in "$results"/*.xml; do grep -q 'skipped="0" failures="0" errors="0"' "$xml"; done
+          # The official icon, byte for byte. Changing it needs the founder's approval in brand-assets.
+          (cd app/src/main/res && sha256sum -c ../../../../../../.github/viewer-icon.sha256)
+          "$ANDROID_HOME"/build-tools/36.*/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E "^application: .*icon='res/[^']+\.xml'"
           for abi in arm64-v8a x86_64; do unzip -l app/build/outputs/apk/debug/app-debug.apk "lib/$abi/libviewer_goreemark.so"; done
           "$ANDROID_HOME"/build-tools/36.*/aapt2 dump permissions app/build/outputs/apk/debug/app-debug.apk | tee "$RUNNER_TEMP/permissions"
           if grep -E 'INTERNET|STORAGE' "$RUNNER_TEMP/permissions"; then exit 1; fi
@@ -96,6 +99,13 @@ jobs:
               "$adb" exec-out run-as com.goreecloud.viewer cat "files/$shot.png" > "$RUNNER_TEMP/screens/$shot.png"
             fi
           done
+          # The icon as the phone draws it: app details and the launcher's app list.
+          "$adb" shell cmd uimode night no; "$adb" shell settings put system font_scale 1.0
+          "$adb" shell am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:com.goreecloud.viewer > /dev/null; sleep 6
+          "$adb" exec-out screencap -p > "$RUNNER_TEMP/screens/icon-app-details.png"
+          "$adb" shell input keyevent KEYCODE_HOME; sleep 4
+          "$adb" shell input swipe 540 1900 540 300 250; sleep 6
+          "$adb" exec-out screencap -p > "$RUNNER_TEMP/screens/icon-launcher.png"
           if [ "$failed" = 1 ]; then "$adb" logcat -d -s ViewerGoreeMark ViewerPdfBoundary AndroidRuntime linker | tail -60; fi
           "$adb" emu kill || true
           exit "$failed"
