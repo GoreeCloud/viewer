@@ -3,15 +3,15 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.2 |
+| Internal document revision | rev.3 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T08:40:31+00:00 |
+| Last edited | 2026-12-23T17:32:02+00:00 |
 
 Founder direction, 2026-12-14: GoreeMark should be viewable natively throughout GoreeCloud. The canonical engine and native components are owned by GoreeCloud/goreemark, not forked into each consumer. Viewer is the first Linux and Android consumer; Drive, Work, UCLI Documentor, OpenCloud file workflows and OS integrations require separate adoption and verification. No document conversion is required for the native Linux embedding.
 
 ## Build
 
-Optional development integration, pinned to GoreeMark dev.13 commit b6b48be36ef522f1580d0c08d22d6fc1067c1bad (draft PR #14, hosted core CI passed). Use a clean independently verified checkout of that exact public source, with Rust 1.99.1 and its locked registry dependencies already available offline. Build the existing Viewer recursive submodules, Qt Quick 6.12.0 and Rust foundation as documented.
+Optional development integration. Linux and Android share one pin, the `rev` in `engines/goreemark/Cargo.toml` (now 0.1.0-dev.40). CMake refuses any other revision. Use a clean independently verified checkout of that exact public source, with Rust 1.99.1 and its locked registry dependencies already available offline. Build the existing Viewer recursive submodules, Qt Quick 6.12.0 with Qt SVG, and Rust foundation as documented.
 
 ```sh
 cmake -S apps/linux -B /absolute/private/viewer-build \
@@ -32,7 +32,7 @@ viewer --open-goreemark /absolute/document.gmd
 viewer --open-goreemark /absolute/document.gmdx
 ```
 
-The integrated QML DocumentView and FormView display structured text, typed visual blocks, normalized package PNG, inline styles, quizzes and local interactive forms with preserved sessions. Native open uses viewer-host or viewer-package-host and the existing bounded JSON-lines protocol. Explicit local file selection only; reject direct symlinks, nonregular files, remote URLs, query/fragment. Existing trusted-directory and concurrent path substitution limitations apply. Plain source and package integrity-only are labeled unauthenticated. Adjacent .gmdx.sig (even broken symlink) requires explicit trusted-signer workflow, not implicit unsigned open; the ordinary opening path refuses encrypted .gmdx.age and signature files. Use the explicit protected workflow below. Absence of a sidecar does not prove authenticity. Do not use integrity-only mode for documents that require signer authentication. Standalone GoreeMark dev.13 supports explicit signed, encrypted and signed-encrypted modes; the integrated protected workflow now supports explicit identity and signer paths. No writes, automatic sync, network, document content logs, or persistent form state. No default handler installed.
+The integrated QML DocumentView and FormView display structured text, typed visual blocks, normalized package PNG, inline styles, quizzes and local interactive forms with preserved sessions. Native open uses viewer-host or viewer-package-host and the existing bounded JSON-lines protocol. Explicit local file selection only; reject direct symlinks, nonregular files, remote URLs, query/fragment. Existing trusted-directory and concurrent path substitution limitations apply. Plain source and package integrity-only are labeled unauthenticated. Adjacent .gmdx.sig (even broken symlink) requires explicit trusted-signer workflow, not implicit unsigned open; the ordinary opening path refuses encrypted .gmdx.age and signature files. Use the explicit protected workflow below. Absence of a sidecar does not prove authenticity. Do not use integrity-only mode for documents that require signer authentication. Standalone GoreeMark supports explicit signed, encrypted and signed-encrypted modes; the integrated protected workflow now supports explicit identity and signer paths. No writes, automatic sync, network, document content logs, or persistent form state. No default handler installed.
 
 ## Shared consumer contract
 
@@ -47,7 +47,7 @@ The integrated QML DocumentView and FormView display structured text, typed visu
 
 ## Evidence and limitations
 
-Local Qt 6.12.0 Linux build and 11 CTest cases pass: existing text, PDF, reading and sandbox regressions, embedded source and package, actual native view item, form selection and calculation updates, normalized PNG Image.Ready, exact package readback, sidecar/locked/symlink denial. Tests use synthetic fixtures. Core hosted workflow currently verifies Viewer Rust and shared PDF fixture only; hosted Qt, Android integration, full interactive native trust-chooser qualification, OS file associations, complete GC UI, AT, independent review and production rollout remain open. No real private document or production keys used. This is an optional development adapter, not Stable/Anchor or an official release.
+Local Qt 6.12.0 Linux build and 11 CTest cases pass: existing text, PDF, reading and sandbox regressions, embedded source and package, actual native view item, form selection and calculation updates, normalized PNG Image.Ready, exact package readback, sidecar/locked/symlink denial. Tests use synthetic fixtures. That was the December 14 local result. Since December 23, `.github/workflows/linux.yml` builds the app and runs all 13 tests on every change, with none missing. One of them opens the document used by the Android device checks and requires the same committed model, so both apps show the same content. full interactive native trust-chooser qualification, OS file associations, complete GC UI, AT, independent review and production rollout remain open. No real private document or production keys used. This is an optional development adapter, not Stable/Anchor or an official release.
 
 ## Protected opening and Candidate-gated preference — December 14
 
@@ -84,4 +84,4 @@ The first-party priority policy makes Codi the preferred language. Codi's Phase 
 
 ### Limits
 
-Synthetic documents only. A hosted emulator is not a physical phone. TalkBack use, tablets, 32-bit devices, hostile-document review and release signing remain open. The Linux embedding above still pins dev.13.
+Synthetic documents only. A hosted emulator is not a physical phone. TalkBack use, tablets, 32-bit devices, hostile-document review and release signing remain open.

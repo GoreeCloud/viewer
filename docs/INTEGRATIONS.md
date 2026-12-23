@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.1 |
+| Internal document revision | rev.2 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T07:35:17+00:00 |
+| Last edited | 2026-12-23T17:32:02+00:00 |
 
 No integration here is in production.
 
@@ -27,7 +27,7 @@ Missing required integrations block Anchor status.
 | Component | Use | Version |
 | --- | --- | --- |
 | GoreeMark on Android | Rust library through `engines/goreemark` | 0.1.0-dev.40, exact revision |
-| GoreeMark on Linux | Qt components and engine process | 0.1.0-dev.13, exact revision |
+| GoreeMark on Linux | Qt components and engine process | 0.1.0-dev.40, the same pin as Android |
 | GoreeCloud UI | Git submodule, MIT | Exact revision |
 | Poppler (Linux) and PdfRenderer (Android) | PDF pages in isolated processes | From the system |
 
