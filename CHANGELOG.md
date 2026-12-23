@@ -118,3 +118,12 @@
 - One finger scrolls as before. The zoom steps in Options stay, for one-handed use and screen readers.
 - The zoom steps and the sharper page keep the reading place. They used to jump back to the top left.
 - The scrolling view of all pages does not zoom yet.
+
+## Linux update — 2026-12-23
+
+- Viewer for Linux uses GoreeMark 0.1.0-dev.40 instead of dev.13. Markdown tables now appear as real tables. Linux and Android share one pinned revision.
+- The Linux app has its official icon, Reading Page, and a desktop entry. It does not register itself for any file type.
+- GitHub builds the Linux app and runs all 13 tests on every change, including the PDF sandbox and protected GoreeMark files.
+- A new test opens the document used by the Android checks and requires exactly the same document model.
+- The empty bar under GoreeMark documents is gone.
+- The GoreeMark tests wait for the document instead of a fixed time.

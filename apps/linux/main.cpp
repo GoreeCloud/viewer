@@ -23,8 +23,28 @@ static QQuickItem *findVisual(QQuickItem *item,const QString &name){
 #include <QFile>
 #include <QTimer>
 #include <QDir>
+#include <QIcon>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <functional>
 #include <unistd.h>
 
+// Tests wait for a state, not for a fixed time. Slow machines need longer.
+// The first look also waits for the event loop, because exit() before it starts is ignored.
+static void when(QObject *context,std::function<bool()> ready,std::function<void(bool)> then,int tries=150){
+ QTimer::singleShot(tries==150?0:100,context,[=]{
+  if(ready())then(true);
+  else if(tries<=0)then(false);
+  else when(context,ready,then,tries-1);
+ });
+}
+static bool iconDrawn(){
+ const auto image=QGuiApplication::windowIcon().pixmap(128,128).toImage();
+ if(image.isNull()||image.width()<128)return false;
+ const double s=image.width()/128.0;
+ // The blue page and the dark line being read.
+ return image.pixelColor(int(10*s),int(70*s)).name()=="#5367ac"&&image.pixelColor(int(60*s),int(54*s)).name()=="#22242b";
+}
 static bool awaitPdf(PdfPreview &pdf) {
     if (!pdf.busy()) return true;
     QEventLoop loop;
@@ -39,6 +59,9 @@ static bool awaitPdf(PdfPreview &pdf) {
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("GoreeCloud Viewer");
+    // Wayland takes the icon from the desktop entry with this name, X11 from the window.
+    app.setDesktopFileName("com.goreecloud.viewer");
+    app.setWindowIcon(QIcon(":/viewer/com.goreecloud.viewer.svg"));
     QQuickStyle::setStyle("Basic");
     Preview preview;
     GoreeMarkPreview gmd;
@@ -199,6 +222,7 @@ int main(int argc, char **argv) {
     if (app.arguments().contains("--self-test")) {
         QTemporaryDir dir;
         if (!dir.isValid()) return 1;
+        if (!iconDrawn()) return 10;
         QString path = dir.filePath("example.txt");
         QFile file(path);
         if (!file.open(QIODevice::WriteOnly) || file.write("hello\n") != 6) return 2;
@@ -227,7 +251,7 @@ int main(int argc, char **argv) {
         if(index+1>=args.size()||!gmd.available())return 120;
         auto *window=qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         if(!window||!QMetaObject::invokeMethod(window,"openSelected",Q_ARG(QVariant,QVariant(QUrl::fromLocalFile(args[index+1])))))return 121;
-        QTimer::singleShot(1200,&app,[&app,&gmd,window]{
+        when(&app,[&gmd,window]{auto *c=gmd.controller();auto *b=findVisual(window->contentItem(),"openForm_1");return c&&c->property("ready").toBool()&&b&&b->isVisible();},[&app,&gmd,window](bool){
             auto *c=gmd.controller();
             if(!c||!c->property("ready").toBool()||!window->property("gmdMode").toBool()) {app.exit(122);return;}
             auto *view=findVisual(window->contentItem(),"embeddedGoreeMark");
@@ -236,24 +260,50 @@ int main(int argc, char **argv) {
             const auto model=c->property("documentModel").toMap();
             if(model.value("form_count").toInt()!=2){app.exit(132);return;}
             const auto blocks=model.value("blocks").toList();
+            QStringList images;
             for(qsizetype i=0;i<blocks.size();++i){
                 const auto block=blocks[i].toMap();
-                if(block.value("kind").toString()=="image"&&!block.value("data").toString().isEmpty()){
-                    auto *image=findVisual(window->contentItem(),QString("image_%1").arg(i));
-                    if(!image||image->property("status").toInt()!=1){app.exit(133);return;}
-                }
+                if(block.value("kind").toString()=="image"&&!block.value("data").toString().isEmpty())images<<QString("image_%1").arg(i);
             }
-            if(!QMetaObject::invokeMethod(c,"selectForm",Q_ARG(int,1))){app.exit(124);return;}
-            QTimer::singleShot(300,&app,[&app,&gmd]{
-                auto *active=gmd.controller();
-                if(!active||active->property("selected").toInt()!=1||active->property("outputs").toList().isEmpty()){app.exit(125);return;}
-                if(!QMetaObject::invokeMethod(active,"setValue",Q_ARG(QString,QStringLiteral("x")),Q_ARG(QString,QStringLiteral("5")))){app.exit(134);return;}
-                QTimer::singleShot(300,&app,[&app,&gmd]{
-                    auto *session=gmd.controller();
-                    if(!session||session->property("outputs").toList().value(0).toMap().value("value").toString()!="10"){app.exit(135);return;}
-                    gmd.clear();app.exit(gmd.controller()?126:0);
+            when(&app,[window,images]{for(const auto &name:images){auto *image=findVisual(window->contentItem(),name);if(!image||image->property("status").toInt()!=1)return false;}return true;},[&app,&gmd,c](bool drawn){
+                if(!drawn){app.exit(133);return;}
+                if(!QMetaObject::invokeMethod(c,"selectForm",Q_ARG(int,1))){app.exit(124);return;}
+                when(&app,[c]{return !c->property("busy").toBool()&&c->property("selected").toInt()==1&&!c->property("outputs").toList().isEmpty();},[&app,&gmd,c](bool selected){
+                    if(!selected){app.exit(125);return;}
+                    if(!QMetaObject::invokeMethod(c,"setValue",Q_ARG(QString,QStringLiteral("x")),Q_ARG(QString,QStringLiteral("5")))){app.exit(134);return;}
+                    when(&app,[c]{return c->property("outputs").toList().value(0).toMap().value("value").toString()=="10";},[&app,&gmd](bool updated){
+                        if(!updated){app.exit(135);return;}
+                        gmd.clear();app.exit(gmd.controller()?126:0);
+                    });
                 });
             });
+        });
+    } else if (app.arguments().contains("--goreemark-document-test")) {
+        // Compares the whole document model with the committed one and checks that its tables are drawn.
+        const auto args=app.arguments();const int index=args.indexOf("--goreemark-document-test");
+        if(index+2>=args.size()||!gmd.available())return 142;
+        QFile file(args[index+2]);
+        if(!file.open(QIODevice::ReadOnly))return 143;
+        const auto expected=QJsonDocument::fromJson(file.readAll()).object();
+        const QString shot=args.value(index+3);
+        auto *window=qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        if(!window||expected.isEmpty()||!QMetaObject::invokeMethod(window,"openSelected",Q_ARG(QVariant,QVariant(QUrl::fromLocalFile(args[index+1])))))return 144;
+        QStringList tables;
+        const auto blocks=expected.value("document").toObject().toVariantMap().value("blocks").toList();
+        for(qsizetype i=0;i<blocks.size();++i)if(blocks[i].toMap().value("kind").toString()=="table")tables<<QString("table_%1").arg(i);
+        if(tables.size()<3)return 145;
+        when(&app,[&gmd,window,tables]{auto *c=gmd.controller();if(!c||!c->property("ready").toBool())return false;
+            for(const auto &name:tables){auto *t=findVisual(window->contentItem(),name);if(!t||!t->isVisible()||t->height()<20)return false;}return true;},[&app,&gmd,window,expected,shot](bool drawn){
+            auto *c=gmd.controller();
+            if(!c||!c->property("ready").toBool()){app.exit(146);return;}
+            if(QJsonObject::fromVariantMap(c->property("documentModel").toMap())!=expected.value("document").toObject()){app.exit(147);return;}
+            if(c->property("trust").toString()!=expected.value("trust").toString()){app.exit(148);return;}
+            const auto image=window->grabWindow();
+            if(!drawn||image.isNull()){app.exit(149);return;}
+            auto *bar=findVisual(window->contentItem(),"bottomBar");
+            if(!bar||bar->isVisible()){app.exit(151);return;}
+            if(!shot.isEmpty()&&!image.save(shot,"PNG")){app.exit(150);return;}
+            app.exit(0);
         });
     } else if (app.arguments().contains("--goreemark-protected-test")) {
         const auto args=app.arguments();
@@ -266,12 +316,14 @@ int main(int argc, char **argv) {
           Q_ARG(QVariant,QVariant(url(args[2]))),Q_ARG(QVariant,QVariant(url(args[3]))),
           Q_ARG(QVariant,QVariant(url(args[4]))),Q_ARG(QVariant,QVariant(url(args[5]))),
           Q_ARG(QVariant,QVariant(authenticate))))return 137;
-        QTimer::singleShot(1200,&app,[&app,&gmd,window,expect,authenticate]{
+        const auto denied=[&gmd]{
             auto *c=gmd.controller();
-            if(!expect){
-                bool denied=!c?!gmd.status().isEmpty():!c->property("ready").toBool()&&!c->property("busy").toBool()&&c->property("documentModel").toMap().isEmpty()&&!c->property("error").toString().isEmpty();
-                app.exit(denied?0:138);return;
-            }
+            return !c?!gmd.status().isEmpty():!c->property("ready").toBool()&&!c->property("busy").toBool()&&c->property("documentModel").toMap().isEmpty()&&!c->property("error").toString().isEmpty();
+        };
+        const auto opened=[&gmd,window]{auto *c=gmd.controller();return c&&c->property("ready").toBool()&&findVisual(window->contentItem(),"openForm_1");};
+        when(&app,[denied,opened]{return denied()||opened();},[&app,&gmd,window,expect,authenticate,denied](bool){
+            auto *c=gmd.controller();
+            if(!expect){app.exit(denied()?0:138);return;}
             if(!c||!c->property("ready").toBool()||!window->property("gmdMode").toBool()){app.exit(139);return;}
             const auto trust=c->property("trust").toString();
             if(authenticate?!trust.contains("Authenticated signer SHA256:"):!trust.contains("sender not authenticated")){app.exit(140);return;}

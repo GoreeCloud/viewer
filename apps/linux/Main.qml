@@ -389,6 +389,8 @@ ApplicationWindow {
             }
         }
         Rectangle {
+            objectName: "bottomBar"
+            visible: !window.gmdMode // GoreeMark documents have no controls here.
             Layout.fillWidth: true; implicitHeight: Math.max(controls.implicitHeight, pdfControls.implicitHeight) + 20; radius: 18
             color: window.roles["lens-solid"]; border.color: window.roles["outline-soft"]
             RowLayout {

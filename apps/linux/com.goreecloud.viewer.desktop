@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Viewer
+GenericName=Document Viewer
+Comment=Read local documents without changing them
+Exec=viewer
+Icon=com.goreecloud.viewer
+Terminal=false
+Categories=Office;Viewer;
