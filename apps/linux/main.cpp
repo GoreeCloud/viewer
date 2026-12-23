@@ -30,10 +30,13 @@ static QQuickItem *findVisual(QQuickItem *item,const QString &name){
 #include <unistd.h>
 
 // Tests wait for a state, not for a fixed time. Slow machines need longer.
+// The first look also waits for the event loop, because exit() before it starts is ignored.
 static void when(QObject *context,std::function<bool()> ready,std::function<void(bool)> then,int tries=150){
- if(ready()){then(true);return;}
- if(tries<=0){then(false);return;}
- QTimer::singleShot(100,context,[=]{when(context,ready,then,tries-1);});
+ QTimer::singleShot(tries==150?0:100,context,[=]{
+  if(ready())then(true);
+  else if(tries<=0)then(false);
+  else when(context,ready,then,tries-1);
+ });
 }
 static bool iconDrawn(){
  const auto image=QGuiApplication::windowIcon().pixmap(128,128).toImage();

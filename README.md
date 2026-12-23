@@ -25,7 +25,7 @@ See [Alpha.10 sharp rendering and qualification](docs/ALPHA10-SHARP-RENDERING.md
 
 ## Icon
 
-The Android app uses the official Reading Page icon from [brand-assets](https://github.com/GoreeCloud/brand-assets/tree/main/products/viewer), approved by the founder on 2026-12-23. The artwork is not covered by the software license. The Linux app has no icon yet.
+The Android and Linux apps use the official Reading Page icon from [brand-assets](https://github.com/GoreeCloud/brand-assets/tree/main/products/viewer), approved by the founder on 2026-12-23. The artwork is not covered by the software license.
 
 ## License
 
