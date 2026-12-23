@@ -12,12 +12,24 @@ Text with [a label](https://example.invalid) and **bold**, *italic*, ~~strike~~,
 
 ---
 
-| Topic | Status |
+| Topic | **Status** | Pages |
+|:--|:-:|--:|
+| `Reading` | *Started* | 12 |
+| Writing | | 3 |
+
+| Later | Owner |
 |---|---|
-| Reading | Started |
 
 ```kotlin
 val answer = 42
+```
+
+```gmd:callout note
+The library opens at nine.
+```
+
+```gmd:callout tip
+Read a little each day.
 ```
 
 ```gmd:callout warning

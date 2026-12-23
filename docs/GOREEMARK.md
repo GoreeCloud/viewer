@@ -1,5 +1,12 @@
 # Native GoreeMark integration — development candidate
 
+| Document control | Value |
+| --- | --- |
+| Status | Development candidate; not released |
+| Internal document revision | rev.1 |
+| External document version | 0.1.0 (draft) |
+| Last edited | 2026-12-23T07:35:17+00:00 |
+
 Founder direction, 2026-12-14: GoreeMark should be viewable natively throughout GoreeCloud. The canonical engine and native components are owned by GoreeCloud/goreemark, not forked into each consumer. Viewer is the first Linux and Android consumer; Drive, Work, UCLI Documentor, OpenCloud file workflows and OS integrations require separate adoption and verification. No document conversion is required for the native Linux embedding.
 
 ## Build
@@ -54,9 +61,9 @@ Founder direction makes GoreeMark mandatory first-class default at verified Cand
 
 The Android app opens local `.gmd` source read-only in native Compose. **Open GoreeMark** uses the system file picker. A document must start with the GoreeMark 0.1 profile marker and be at most 256 KiB; anything else gets a plain message and is never shown as partly read content.
 
-- One engine: `engines/goreemark` links GoreeMark 0.1.0-dev.39 (`072c53a4be9002701b0258a204bbee64fc3a11f8`) and returns the same viewer model as the desktop command `goreemark preview-source`. The committed `goreemark.json` fixture is that command's output at that revision, and the tests require identical bytes.
+- One engine: `engines/goreemark` links GoreeMark 0.1.0-dev.40 (`59f06a8f3909bb34d61a15abdc44cc7808493a74`) and returns the same viewer model as the desktop command `goreemark preview-source`. The committed `goreemark.json` fixture is that command's output at that revision, and the tests require identical bytes.
 - Isolation: the engine is loaded only in a non-exported, one-document `isolatedProcess` service with no network permission. Input is a read-only, unlinked snapshot. Output is one length-checked frame read under a deadline. There is no in-process fallback.
-- Presentation: every source block kind has a native view. Unknown or malformed replies reject the whole document. Links are shown as text and never opened. Forms show a notice instead of controls. Pictures show their description because source files carry no image data.
+- Presentation: every source block kind has a native view. Unknown or malformed replies reject the whole document. The page is flat, without cards. Tables are a grid when each column has at least 96 dp, more with large text, and otherwise show each value with its column name. Links are shown as text and never opened. Forms show a notice instead of controls. Pictures show their description because source files carry no image data.
 - Trust: the screen says the source is local and not authenticated.
 
 Not available on Android: `.gmdx` packages, encrypted files, signatures, document identity checks, editing, interactive forms, file associations and opening from other apps. These are unsupported, not hidden failures.
@@ -69,7 +76,7 @@ ANDROID_NDK_ROOT=/absolute/ndk engines/goreemark/build.sh android
 JAVA_HOME=/absolute/jdk-21 engines/goreemark/build.sh host   # only for JVM tests
 ```
 
-Then build `apps/android` as before. Without the first step the app still builds and reports that GoreeMark is unavailable. `.github/workflows/android.yml` builds both ABIs, runs the JVM tests with no skips allowed, and runs the GoreeMark and PDF device checks in a hosted Android 15 emulator.
+Then build `apps/android` as before. Without the first step the app still builds and reports that GoreeMark is unavailable. `.github/workflows/android.yml` builds both ABIs, runs the JVM tests with no skips allowed, and runs the GoreeMark and PDF device checks in a hosted Android 15 emulator. The GoreeMark checks run twice: light theme with normal text, and dark theme with large text.
 
 ### Replacement by Codi
 
@@ -77,4 +84,4 @@ The first-party priority policy makes Codi the preferred language. Codi's Phase 
 
 ### Limits
 
-Synthetic documents only. A hosted emulator is not a physical phone. TalkBack use, large text, tablets, 32-bit devices, hostile-document review and release signing remain open. The Linux embedding above still pins dev.13.
+Synthetic documents only. A hosted emulator is not a physical phone. TalkBack use, tablets, 32-bit devices, hostile-document review and release signing remain open. The Linux embedding above still pins dev.13.

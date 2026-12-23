@@ -26,10 +26,19 @@ class GoreeMarkTest {
         assertEquals("Family learning", (d.blocks.first() as GoreeMarkDocument.Text).text)
         assertEquals("The end.", (d.blocks.last() as GoreeMarkDocument.Text).text)
         val kinds = d.blocks.map { if (it is GoreeMarkDocument.Text) it.kind else it::class.simpleName }.toSet()
-        assertEquals(setOf("heading", "text", "code", "warning", "details", "Rule", "Calculation", "Table", "Chart", "Progress", "Quiz", "Layout", "Picture", "Form"), kinds)
+        assertEquals(setOf("heading", "text", "code", "note", "tip", "warning", "details", "Rule", "Calculation", "Table", "Chart", "Progress", "Quiz", "Layout", "Picture", "Form"), kinds)
         val quiz = d.blocks.filterIsInstance<GoreeMarkDocument.Quiz>().single()
         assertEquals("Second", quiz.choices[quiz.answer])
-        assertEquals(listOf("Science", "20"), d.blocks.filterIsInstance<GoreeMarkDocument.Table>().single().rows[0])
+        val (plain, empty, study) = d.blocks.filterIsInstance<GoreeMarkDocument.Table>()
+        assertEquals(listOf("Topic", "Status", "Pages"), plain.headers.map { it.text })
+        assertEquals(listOf(listOf("Reading", "Started", "12"), listOf("Writing", "", "3")), plain.rows.map { row -> row.map { it.text } })
+        assertEquals(listOf(GoreeMarkDocument.Align.Left, GoreeMarkDocument.Align.Center, GoreeMarkDocument.Align.Right), plain.align)
+        assertTrue(plain.headers[1].runs.single().bold && plain.rows[0][0].runs.single().code && plain.rows[0][1].runs.single().italic)
+        assertEquals(listOf("Later", "Owner"), empty.headers.map { it.text })
+        assertTrue(empty.rows.isEmpty())
+        assertEquals("Study", study.title)
+        assertEquals(listOf("Science", "20"), study.rows[0].map { it.text })
+        assertTrue(study.align.all { it == GoreeMarkDocument.Align.None })
         assertEquals(listOf("42"), d.blocks.filterIsInstance<GoreeMarkDocument.Calculation>().single().values)
         assertFalse(String(model).contains("example.invalid"))
         assertFalse(String(model).contains("0f8fad5b"))
@@ -58,6 +67,20 @@ class GoreeMarkTest {
         refused("[".repeat(100_000).toByteArray())
         refused(model.copyOf(model.size - 2)); refused(byteArrayOf()); refused(byteArrayOf(0xff.toByte())); refused("null".toByteArray())
         refused(ByteArray(GoreeMarkProtocol.MAX_MODEL + 1) { 32 })
+    }
+    @Test fun refusesInconsistentTables() {
+        val run = """[{"text":"a","bold":false,"italic":false,"strike":false,"code":false}]"""
+        fun table(headers: String = """["a"]""", rows: String = """[["a"]]""", extra: String) = wrap("""{"kind":"table","title":"","headers":$headers,"rows":$rows$extra}""")
+        val good = ""","align":["none"],"header_runs":[$run],"row_runs":[[$run]]"""
+        assertEquals(1, GoreeMarkDocument.decode(table(extra = good)).blocks.size)
+        assertEquals(1, GoreeMarkDocument.decode(table(extra = "")).blocks.size)
+        for (extra in listOf(
+            ""","align":["none"]""", ""","header_runs":[$run]""", ""","align":["none"],"header_runs":[$run]""",
+            good.replace("none", "justify"), good.replace("""["none"]""", """["none","none"]"""), good.replace("""["none"]""", "[]"),
+            good.replace("[[$run]]", "[]"), good.replace("[[$run]]", "[[]]"), good.replace("[[$run]]", "[[$run],[$run]]"),
+            good.replace("[$run],", "[],"), good.replace("\"text\":\"a\"", "\"text\":\"b\""))) refused(table(extra = extra))
+        refused(table(headers = "[]", rows = "[]", extra = ""))
+        refused(table(rows = List(8192) { """["a"]""" }.joinToString(",", "[", "]"), extra = ""))
     }
     @Test fun boundsInputAndFrames() {
         assertEquals(GoreeMarkProtocol.MAX_SOURCE, GoreeMarkDocument.read(ByteArray(GoreeMarkProtocol.MAX_SOURCE).inputStream()).size)

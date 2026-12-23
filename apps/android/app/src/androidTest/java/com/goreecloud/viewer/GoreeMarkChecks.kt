@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.ContentValues
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
@@ -23,6 +24,8 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
     private var step = "start"
     private val targetContext = host.targetContext
     private val uiAutomation = host.uiAutomation
+    private val night = targetContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    private val large = targetContext.resources.configuration.fontScale > 1.2f
 
     private fun frame(length: Int, body: ByteArray, flags: Int = PdfProtocol.REQUIRED_FLAGS): Result<IsolatedGoreeMarkClient.Model> {
         val header = ByteBuffer.allocate(20)
@@ -105,7 +108,7 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
     private fun capture(name: String) {
         host.waitForIdleSync(); SystemClock.sleep(500)
         val shot = checkNotNull(uiAutomation.takeScreenshot())
-        File(targetContext.filesDir, name).outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(targetContext.filesDir, (if (night) "dark-" else "") + name).outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
         shot.recycle()
     }
     fun run() {
@@ -144,7 +147,7 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             host.runOnMainSync {
                 lightBar = checkNotNull(activity.window.insetsController).systemBarsAppearance and WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS != 0
             }
-            check(lightBar) { "Status bar icons are not readable on the light theme." }
+            check(lightBar == !night) { "Status bar icons are not readable on this theme." }
             step = "opening through the button"
             // Real stored files behind content URIs. Only the system picker screen is answered for the user.
             var next = store("viewer-synthetic.gmd", source)
@@ -158,6 +161,18 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             val heading = await("Family learning")
             check(heading.isHeading) { "Heading is not announced as a heading." }
             capture("document-1.png")
+            step = "tables"
+            scrollTo("Column Later")
+            fun bounds(text: String) = Rect().also(scrollTo(text)::getBoundsInScreen)
+            // A blank value is announced instead of being silent.
+            scrollTo("Status: empty")
+            val (first3, last3) = bounds("Topic: Reading") to bounds("Pages: 12")
+            if (large) check(last3.top > first3.bottom - 1) { "Large text should label each value." }
+            else {
+                check(first3.top == last3.top && last3.left > first3.right) { "Table is not a grid." }
+                scrollTo("Column Pages")
+            }
+            capture("table.png")
             step = "scrolling"
             scrollTo("Science: 20"); capture("document-2.png")
             step = "quiz"
@@ -175,7 +190,7 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             host.removeMonitor(picker)
             host.runOnMainSync { activity.finish() }
             clean()
-            result.putString("stream", "PASS: isolated worker, desktop model parity, refusal and recovery, frame faults, no engine in app process, unchanged source, cleanup, opening a stored file from the button, heading semantics, scrolling, quiz and refused file.\n")
+            result.putString("stream", "PASS: isolated worker, desktop model parity, refusal and recovery, frame faults, no engine in app process, unchanged source, cleanup, opening a stored file from the button, heading semantics, tables, scrolling, quiz and refused file.\n")
             host.finish(Activity.RESULT_OK, result)
         } catch (e: Throwable) {
             runCatching { capture("failure.png") }

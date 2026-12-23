@@ -1,5 +1,12 @@
 # Changelog
 
+| Document control | Value |
+| --- | --- |
+| Status | Development candidate; not released |
+| Internal document revision | rev.1 |
+| External document version | 0.1.0 (draft) |
+| Last edited | 2026-12-23T07:35:17+00:00 |
+
 ## 0.1.0-alpha.1 — development candidate (2026-12-06)
 
 - Native Qt Quick Linux and Kotlin/Compose Android text preview source.
@@ -78,3 +85,10 @@
 - Android opens local GoreeMark source read-only in native Compose, using the shared Rust engine at dev.39 in a one-document isolated process. No packages, encryption, signatures, editing or interactive forms on Android.
 - Hosted Android job builds arm64-v8a and x86_64, runs unit tests and runs the GoreeMark and PDF device checks in an emulator.
 - Android status bar icons now follow the light or dark theme.
+
+## 0.1.0-alpha.12 — development candidate (2026-12-23)
+- Android shows Markdown tables as tables, with column alignment and styled cells, using the shared engine at dev.40. Narrow columns and large text switch to labeled values. Tables with only a header are shown.
+- The Android GoreeMark page is flat instead of a stack of cards. Notes, tips and warnings have a colored rule and a written label.
+- Blank table cells are announced to screen readers.
+- The hosted Android job also checks the dark theme with large text.
+- Added the six standard repository documents in `docs/`.

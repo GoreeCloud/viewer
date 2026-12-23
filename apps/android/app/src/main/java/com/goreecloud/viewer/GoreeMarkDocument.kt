@@ -18,7 +18,9 @@ internal data class GoreeMarkDocument(val trust: String, val blocks: List<Block>
     data class Text(val kind: String, val text: String, val runs: List<Run>) : Block
     data object Rule : Block
     data class Form(val title: String) : Block
-    data class Table(val title: String, val headers: List<String>, val rows: List<List<String>>) : Block
+    data class Cell(val text: String, val runs: List<Run>)
+    enum class Align { None, Left, Center, Right }
+    data class Table(val title: String, val headers: List<Cell>, val rows: List<List<Cell>>, val align: List<Align>) : Block
     data class Chart(val title: String, val bars: List<Bar>) : Block
     data class Progress(val title: String, val value: Long, val max: Long) : Block
     data class Quiz(val title: String, val choices: List<String>, val answer: Int, val explanation: String) : Block
@@ -29,6 +31,7 @@ internal data class GoreeMarkDocument(val trust: String, val blocks: List<Block>
     companion object {
         private const val MAX_BLOCKS = 2048
         private const val MAX_DEPTH = 16
+        private const val MAX_CELLS = 8192
         private val TEXT_KINDS = setOf("text", "heading", "code", "note", "tip", "warning", "details")
 
         fun read(input: InputStream): ByteArray {
@@ -84,7 +87,7 @@ internal data class GoreeMarkDocument(val trust: String, val blocks: List<Block>
             val kind = string(o, "kind")
             return when (kind) {
                 in TEXT_KINDS -> {
-                    val runs = objects(o, "runs").map { Run(string(it, "text"), bool(it, "bold"), bool(it, "italic"), bool(it, "strike"), bool(it, "code")) }
+                    val runs = runs(o.getJSONArray("runs"))
                     val text = string(o, "text")
                     require(runs.joinToString("") { it.text } == text)
                     Text(kind, text, runs)
@@ -92,10 +95,28 @@ internal data class GoreeMarkDocument(val trust: String, val blocks: List<Block>
                 "rule" -> Rule
                 "form" -> Form(title(o))
                 "table" -> {
-                    val headers = strings(o.getJSONArray("headers"))
-                    val rows = o.getJSONArray("rows").let { all -> List(all.length()) { strings(all.getJSONArray(it)) } }
+                    // Only Markdown tables carry alignment and styled cells. Then all three must be there.
+                    val styled = o.has("header_runs")
+                    require(o.has("row_runs") == styled && o.has("align") == styled)
+                    val headers = cells(o.getJSONArray("headers"), if (styled) o.getJSONArray("header_runs") else null)
+                    val runs = if (styled) o.getJSONArray("row_runs") else null
+                    val rows = o.getJSONArray("rows").let { all ->
+                        require(runs == null || runs.length() == all.length())
+                        require((all.length() + 1L) * headers.size <= MAX_CELLS)
+                        List(all.length()) { cells(all.getJSONArray(it), runs?.getJSONArray(it)) }
+                    }
                     require(headers.isNotEmpty() && rows.all { it.size == headers.size })
-                    Table(title(o), headers, rows)
+                    val align = if (!styled) headers.map { Align.None } else strings(o.getJSONArray("align")).map {
+                        when (it) {
+                            "none" -> Align.None
+                            "left" -> Align.Left
+                            "center" -> Align.Center
+                            "right" -> Align.Right
+                            else -> throw IllegalArgumentException("Unsupported viewer model.")
+                        }
+                    }
+                    require(align.size == headers.size)
+                    Table(title(o), headers, rows, align)
                 }
                 "chart" -> Chart(title(o), objects(o, "bars").map { Bar(string(it, "label"), long(it, "value").also { v -> require(v >= 0) }) })
                 "progress" -> {
@@ -117,6 +138,18 @@ internal data class GoreeMarkDocument(val trust: String, val blocks: List<Block>
                 }
                 "calculation" -> Calculation(title(o), strings(o.getJSONArray("values")))
                 else -> throw IllegalArgumentException("Unsupported viewer model.")
+            }
+        }
+        private fun runs(a: JSONArray): List<Run> = List(a.length()) {
+            val o = a.getJSONObject(it)
+            Run(string(o, "text"), bool(o, "bold"), bool(o, "italic"), bool(o, "strike"), bool(o, "code"))
+        }
+        private fun cells(text: JSONArray, runs: JSONArray?): List<Cell> {
+            require(runs == null || runs.length() == text.length())
+            return strings(text).mapIndexed { index, value ->
+                val styled = runs?.let { runs(it.getJSONArray(index)) } ?: listOf(Run(value, false, false, false, false))
+                require(styled.joinToString("") { it.text } == value)
+                Cell(value, styled)
             }
         }
         private fun string(o: JSONObject, key: String): String = o.get(key) as? String ?: throw IllegalArgumentException("Unsupported viewer model.")
