@@ -62,7 +62,7 @@ jobs:
         run: |
           set -eu
           # An optional test that is not configured would otherwise go unnoticed.
-          test "$(ctest --test-dir "$RUNNER_TEMP/build" -N | sed -n 's/^Total Tests: //p')" = 13
+          test "$(ctest --test-dir "$RUNNER_TEMP/build" -N | sed -n 's/^Total Tests: //p')" = 15
           ctest --test-dir "$RUNNER_TEMP/build" --output-on-failure --no-tests=error
       - name: Icon and desktop entry
         run: |
@@ -73,13 +73,14 @@ jobs:
           desktop-file-validate "$RUNNER_TEMP/installed/share/applications/com.goreecloud.viewer.desktop"
           cmp apps/linux/com.goreecloud.viewer.svg "$RUNNER_TEMP/installed/share/icons/hicolor/scalable/apps/com.goreecloud.viewer.svg"
           test -x "$RUNNER_TEMP/installed/bin/viewer"
-      - name: Picture of the shared document
+      - name: Pictures for review
         run: |
           set -eu
-          mkdir "$RUNNER_TEMP/screens"
+          cp -r "$RUNNER_TEMP/build/screens" "$RUNNER_TEMP/screens"
+          test "$(ls "$RUNNER_TEMP/screens"/*.png | wc -l)" = 20
           fixture=apps/android/app/src/androidTest/assets/goreemark
           QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$RUNNER_TEMP/build/viewer" --goreemark-document-test "$PWD/$fixture.gmd" "$PWD/$fixture.json" "$RUNNER_TEMP/screens/linux-document.png"
-      - name: Keep the synthetic picture
+      - name: Keep the synthetic pictures
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux-screens

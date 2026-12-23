@@ -26,6 +26,8 @@ static QQuickItem *findVisual(QQuickItem *item,const QString &name){
 #include <QIcon>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QFont>
+#include <cmath>
 #include <functional>
 #include <unistd.h>
 
@@ -45,6 +47,24 @@ static bool iconDrawn(){
  // The blue page and the dark line being read.
  return image.pixelColor(int(10*s),int(70*s)).name()=="#5367ac"&&image.pixelColor(int(60*s),int(54*s)).name()=="#22242b";
 }
+static double luminance(const QColor &c){
+ const auto f=[](double v){return v<=.03928?v/12.92:std::pow((v+.055)/1.055,2.4);};
+ return .2126*f(c.redF())+.7152*f(c.greenF())+.0722*f(c.blueF());
+}
+static double contrast(const QColor &a,const QColor &b){
+ const double x=luminance(a),y=luminance(b);
+ return (qMax(x,y)+.05)/(qMin(x,y)+.05);
+}
+// Every visible button lies inside the window and has room for its whole label. Longer rows wrap instead.
+static bool buttonsFit(QQuickItem *item,double width){
+ if(!item->isVisible())return true;
+ if(item->inherits("QQuickButton")&&!item->property("text").toString().isEmpty()){
+  const auto left=item->mapToScene(QPointF(0,0)).x();
+  if(left<-.5||left+item->width()>width+.5||item->width()+.5<item->implicitWidth()){qWarning()<<"Does not fit:"<<item->property("text").toString()<<left<<item->width()<<item->implicitWidth()<<width;return false;}
+ }
+ for(auto *child:item->childItems())if(!buttonsFit(child,width))return false;
+ return true;
+}
 static bool awaitPdf(PdfPreview &pdf) {
     if (!pdf.busy()) return true;
     QEventLoop loop;
@@ -63,6 +83,7 @@ int main(int argc, char **argv) {
     app.setDesktopFileName("com.goreecloud.viewer");
     app.setWindowIcon(QIcon(":/viewer/com.goreecloud.viewer.svg"));
     QQuickStyle::setStyle("Basic");
+    if (app.arguments().contains("--large-text")) { QFont font = app.font(); font.setPointSizeF(font.pointSizeF() * 1.5); app.setFont(font); }
     Preview preview;
     GoreeMarkPreview gmd;
     PdfPreview pdf;
@@ -278,6 +299,54 @@ int main(int argc, char **argv) {
                 });
             });
         });
+    } else if (app.arguments().contains("--screens-test")) {
+        // Walks through every screen with synthetic files: DIRECTORY TEXT PDF GMD light|dark
+        const auto args=app.arguments();const int at=args.indexOf("--screens-test");
+        if(at+5>=args.size()||!gmd.available())return 160;
+        auto *window=qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        auto *files=new QTemporaryDir;QObject::connect(&app,&QCoreApplication::aboutToQuit,[files]{delete files;});
+        QFile bad(files->filePath("refused.gmd"));
+        if(!window||!bad.open(QIODevice::WriteOnly)||bad.write("<!-- goreemark:9.9 -->\n")<1)return 161;
+        bad.close();
+        const QString dir=args[at+1]+"/"+args[at+5]+"-";
+        window->setProperty("dark",args[at+5]=="dark");
+        const auto item=[window](const QString &name){return findVisual(window->contentItem(),name);};
+        const auto open=[window](const QString &path){return QMetaObject::invokeMethod(window,"openSelected",Q_ARG(QVariant,QVariant(QUrl::fromLocalFile(path))));};
+        const auto on=[window](const char *name){return window->property(name).toBool();};
+        const auto atHome=[item,on]{auto *home=item("home");return home&&home->isVisible()&&!on("opened");};
+        struct Step{QString picture;std::function<bool()> act;std::function<bool()> done;};
+        auto *menu=window->findChild<QObject*>("pdfOptions");
+        const QString text=args[at+2],pdfFile=args[at+3],document=args[at+4];
+        auto steps=std::make_shared<QList<Step>>(QList<Step>{
+            {"home",[]{return true;},[atHome,item]{return atHome()&&item("openGoreeMark")->isVisible()&&item("openText")->isVisible()&&item("openPdf")->isVisible()&&!item("notice")->isVisible();}},
+            {"refused",[open,&bad,files]{return open(files->filePath("refused.gmd"));},[atHome,item]{return atHome()&&item("notice")->isVisible()&&item("notice")->property("text").toString()=="This is not a valid GoreeMark document.";}},
+            {"text",[open,text]{return open(text);},[on]{return on("textOpen");}},
+            {"goreemark",[open,document]{return open(document);},[on,item,&gmd]{auto *t=item("table_5");return on("gmdOpen")&&gmd.controller()->property("ready").toBool()&&t&&t->isVisible()&&!item("bottomBar")->isVisible();}},
+            {"pdf",[window,&gmd,&pdf,pdfFile]{gmd.clear();window->setProperty("gmdMode",false);window->setProperty("pdfMode",true);pdf.open(QUrl::fromLocalFile(pdfFile));return true;},[on,&pdf]{return on("pdfOpen")&&pdf.ready()&&!pdf.busy();}},
+            {"pdf-options",[item]{return QMetaObject::invokeMethod(item("optionsButton"),"click");},[menu]{return menu&&menu->property("opened").toBool();}},
+            {"pdf-pages",[window,menu,&pdf]{QMetaObject::invokeMethod(menu,"close");window->setProperty("pagesOpen",true);pdf.loadThumbnails(1);return true;},[item,menu,&pdf]{return !menu->property("visible").toBool()&&item("pageRail")->isVisible()&&!pdf.busy()&&pdf.thumbnails().size()==5;}},
+            {"pdf-scroll",[window]{return QMetaObject::invokeMethod(window,"loadReadingGroup",Q_ARG(QVariant,QVariant(2)));},[on,&pdf]{return on("scrollMode")&&!pdf.busy()&&pdf.thumbnails().size()==3;}},
+            {"pdf-narrow",[window]{window->resize(430,820);return QMetaObject::invokeMethod(window,"exitScroll");},[on,window,&pdf]{return !on("scrollMode")&&window->width()==430&&!pdf.busy();}},
+            {"home-narrow",[item]{return QMetaObject::invokeMethod(item("closeDocument"),"click");},[atHome,item,&pdf]{return atHome()&&!pdf.ready()&&!item("notice")->isVisible();}}});
+        const auto roles=window->property("roles").toMap();
+        const QColor canvas(roles.value("canvas").toString()),accent=window->property("accent").value<QColor>(),tint=window->property("tint").value<QColor>();
+        if(contrast(accent,canvas)<4.5||contrast(accent,tint)<4.5||contrast(QColor(roles.value("text-soft").toString()),canvas)<4.5||contrast(QColor(roles.value("negative").toString()),canvas)<4.5)return 162;
+        auto next=std::make_shared<std::function<void(int)>>();
+        *next=[&app,steps,next,window,dir](int n){
+            if(n==steps->size()){app.exit(0);return;}
+            const auto &step=(*steps)[n];
+            if(!step.act()){qWarning()<<"Could not start"<<step.picture;app.exit(163);return;}
+            when(&app,step.done,[&app,steps,next,window,dir,n](bool ok){
+                const auto name=(*steps)[n].picture;
+                if(!ok){qWarning()<<"Never reached"<<name;app.exit(164);return;}
+                QTimer::singleShot(250,&app,[&app,next,window,dir,n,name]{ // Layout and pictures settle.
+                    if(!window->grabWindow().save(dir+name+".png","PNG")){app.exit(165);return;}
+                    if(!buttonsFit(window->contentItem(),window->width())){qWarning()<<"On screen"<<name;app.exit(166);return;}
+                    (*next)(n+1);
+                });
+            });
+        };
+        QTimer::singleShot(0,&app,[next]{(*next)(0);});
     } else if (app.arguments().contains("--goreemark-document-test")) {
         // Compares the whole document model with the committed one and checks that its tables are drawn.
         const auto args=app.arguments();const int index=args.indexOf("--goreemark-document-test");

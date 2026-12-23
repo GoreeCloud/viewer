@@ -689,8 +689,8 @@ dependencies = [
 
 [[package]]
 name = "goreemark"
-version = "0.1.0-dev.40"
-source = "git+https://github.com/GoreeCloud/goreemark.git?rev=59f06a8f3909bb34d61a15abdc44cc7808493a74#59f06a8f3909bb34d61a15abdc44cc7808493a74"
+version = "0.1.0-dev.41"
+source = "git+https://github.com/GoreeCloud/goreemark.git?rev=abb0e633b64e1e3a12702d9440ed79cebd2ac375#abb0e633b64e1e3a12702d9440ed79cebd2ac375"
 dependencies = [
  "age",
  "base64 0.22.1",
