@@ -202,7 +202,12 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             press("Files you trust"); press("Continue")
             await("1 / 2"); await("viewer-pages"); capture("pdf.png")
             press("Next"); await("2 / 2")
-            press("Pages"); await("Current page"); settled(); capture("pdf-pages.png"); press("Done")
+            press("Pages"); await("Current page"); settled(); capture("pdf-pages.png")
+            val words = listOf("Previous", "Next").map { word ->
+                Rect().also(checkNotNull(first(uiAutomation.rootInActiveWindow) { it.text?.toString() == word })::getBoundsInScreen).height()
+            }
+            check(words[0] == words[1]) { "A page button breaks its word." }
+            press("Done")
             step = "back returns home"
             settled()
             host.runOnMainSync { activity.onBackPressedDispatcher.onBackPressed() }

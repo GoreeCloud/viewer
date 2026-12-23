@@ -297,10 +297,11 @@ private fun Reader() {
             title = { Text("Pages · ${group.first + 1}–${group.last + 1} of ${pdfPage.total}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { loadPages(group.first - 1) }, enabled = !loading && group.first > 0) { Text("Previous") }
-                        TextButton(onClick = { loadPages(pdfPage.page) }, enabled = !loading) { Text("Current") }
-                        TextButton(onClick = { loadPages(group.last + 1) }, enabled = !loading && group.last + 1 < pdfPage.total) { Text("Next") }
+                    // Large text moves a button to the next line instead of breaking its word.
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { loadPages(group.first - 1) }, enabled = !loading && group.first > 0) { Text("Previous", softWrap = false) }
+                        TextButton(onClick = { loadPages(pdfPage.page) }, enabled = !loading) { Text("Current", softWrap = false) }
+                        TextButton(onClick = { loadPages(group.last + 1) }, enabled = !loading && group.last + 1 < pdfPage.total) { Text("Next", softWrap = false) }
                     }
                     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
