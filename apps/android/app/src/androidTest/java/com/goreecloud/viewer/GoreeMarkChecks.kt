@@ -6,6 +6,7 @@ import android.app.Instrumentation
 import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
@@ -46,22 +47,49 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
         while (SystemClock.elapsedRealtime() < end) { find(text)?.let { return it }; SystemClock.sleep(200) }
         error("Not on screen: $text")
     }
-    /** Page through the document, turning back at either end. */
+    /** What is on screen and where, read fresh from the app rather than from the cache. */
+    private fun screen(): String {
+        uiAutomation.clearCache()
+        val out = StringBuilder()
+        first(uiAutomation.rootInActiveWindow) { node ->
+            if (node.isVisibleToUser) {
+                val bounds = Rect().also(node::getBoundsInScreen)
+                out.append(node.text).append(node.contentDescription).append(bounds.toShortString()).append('\n')
+            }
+            false
+        }
+        return out.toString()
+    }
+    /** Slow machines scroll slowly. Wait until several readings in a row are identical. */
+    private fun settled(): String {
+        val end = SystemClock.elapsedRealtime() + 20000
+        var last = screen()
+        var same = 0
+        while (SystemClock.elapsedRealtime() < end) {
+            SystemClock.sleep(250)
+            val now = screen()
+            if (now == last && now.isNotEmpty()) { if (++same == 3) return now } else { same = 0; last = now }
+        }
+        error("The screen never settled.")
+    }
+    /** Page through the document, turning back only when a scroll no longer moves it. */
     private fun scrollTo(text: String): AccessibilityNodeInfo {
         var forward = true
+        var before = settled()
         repeat(40) {
             find(text)?.let { return it }
-            val list = first(uiAutomation.rootInActiveWindow) { it.isScrollable }
-            val moved = list?.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
-            if (moved != true) forward = !forward
-            // Never scroll again while the last scroll is still moving.
-            runCatching { uiAutomation.waitForIdle(500, 5000) }
+            first(uiAutomation.rootInActiveWindow) { it.isScrollable }
+                ?.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+            val after = settled()
+            if (after == before) forward = !forward
+            before = after
         }
-        return await(text)
+        error("Not found by scrolling: $text")
     }
     private fun press(text: String) {
-        val button = generateSequence(await(text)) { it.parent }.first { it.isClickable }
-        check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        await(text); settled()
+        val button = generateSequence(checkNotNull(find(text)) { "Moved off screen: $text" }) { it.parent }.first { it.isClickable }
+        check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Could not press: $text" }
     }
     private val stored = mutableListOf<Uri>()
     private fun store(name: String, bytes: ByteArray): Uri {
