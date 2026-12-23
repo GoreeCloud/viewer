@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.1 |
+| Internal document revision | rev.2 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T07:35:17+00:00 |
+| Last edited | 2026-12-23T08:40:31+00:00 |
 
 Founder direction, 2026-12-14: GoreeMark should be viewable natively throughout GoreeCloud. The canonical engine and native components are owned by GoreeCloud/goreemark, not forked into each consumer. Viewer is the first Linux and Android consumer; Drive, Work, UCLI Documentor, OpenCloud file workflows and OS integrations require separate adoption and verification. No document conversion is required for the native Linux embedding.
 
@@ -59,7 +59,7 @@ Founder direction makes GoreeMark mandatory first-class default at verified Cand
 
 ## Android source viewing — December 22
 
-The Android app opens local `.gmd` source read-only in native Compose. **Open GoreeMark** uses the system file picker. A document must start with the GoreeMark 0.1 profile marker and be at most 256 KiB; anything else gets a plain message and is never shown as partly read content.
+The Android app opens local `.gmd` source read-only in native Compose. The **GoreeMark** row on the home screen uses the system file picker. A document must start with the GoreeMark 0.1 profile marker and be at most 256 KiB; anything else gets a plain message and is never shown as partly read content.
 
 - One engine: `engines/goreemark` links GoreeMark 0.1.0-dev.40 (`59f06a8f3909bb34d61a15abdc44cc7808493a74`) and returns the same viewer model as the desktop command `goreemark preview-source`. The committed `goreemark.json` fixture is that command's output at that revision, and the tests require identical bytes.
 - Isolation: the engine is loaded only in a non-exported, one-document `isolatedProcess` service with no network permission. Input is a read-only, unlinked snapshot. Output is one length-checked frame read under a deadline. There is no in-process fallback.

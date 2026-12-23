@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.1 |
+| Internal document revision | rev.2 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T07:35:17+00:00 |
+| Last edited | 2026-12-23T08:40:31+00:00 |
 
 ## 0.1.0-alpha.1 — development candidate (2026-12-06)
 
@@ -92,3 +92,11 @@
 - Blank table cells are announced to screen readers.
 - The hosted Android job also checks the dark theme with large text.
 - Added the six standard repository documents in `docs/`.
+
+## 0.1.0-alpha.13 — development candidate (2026-12-23)
+- New Android home screen: the three document types are flat rows near the bottom of the screen, each with its own page symbol.
+- An open document fills the screen under a slim bar with its file name. Control and text-direction characters are removed from the name.
+- PDF and text controls, and the PDF page list, no longer use card surfaces.
+- Back closes the open document before it leaves the app.
+- Problems are shown in the error color and announced to screen readers.
+- The hosted device checks open a text file and a PDF through the new screens.

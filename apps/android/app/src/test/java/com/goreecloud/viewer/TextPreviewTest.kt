@@ -10,4 +10,12 @@ class TextPreviewTest {
         }
     }
     @Test fun exactLimit() { assertEquals(TextPreview.MAX_BYTES, TextPreview.decode(ByteArray(TextPreview.MAX_BYTES){65}.inputStream()).length) }
+    @Test fun displayNameIsPlainAndBounded() {
+        assertEquals("notes.gmd", displayName(" notes.gmd\n"))
+        // Direction and zero-width characters could make one name look like another.
+        assertEquals("fdp.exe", displayName("\u202Efdp\u202C.\u200Bexe\u0000"))
+        assertEquals("Café 日本語.pdf", displayName("Café 日本語.pdf"))
+        assertEquals(200, displayName("a".repeat(5000)).length)
+        assertEquals("", displayName("\u2066\u2069"))
+    }
 }

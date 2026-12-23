@@ -14,8 +14,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -57,7 +60,10 @@ private fun Reader() {
     val scope = rememberCoroutineScope()
     var content by remember { mutableStateOf<String?>(null) }
     var goreeMark by remember { mutableStateOf<GoreeMarkDocument?>(null) }
-    var status by remember { mutableStateOf("Open a local GoreeMark, text or PDF document.") }
+    var status by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    fun fail(message: String) { status = message; problem = true }
     var loading by remember { mutableStateOf(false) }
     var pdfJob by remember { mutableStateOf<Job?>(null) }
     var query by remember { mutableStateOf("") }
@@ -171,7 +177,7 @@ private fun Reader() {
         closePages()
         focusMode = false; fitWidth = false
         content = null; goreeMark = null; pdf = null; pdfBytes = null; query = ""; zoom = 1f; pageDialog = false; pageInput = ""
-        status = "Open a local text document or trusted PDF."
+        status = ""; problem = false; name = ""
     }
     fun goTo(index: Int, side: Int = if (pdf?.sharp == true) PdfPreview.SHARP_SIDE else PdfPreview.MAX_SIDE) {
         val bytes = pdfBytes ?: return
@@ -201,10 +207,11 @@ private fun Reader() {
                             ?: throw IllegalArgumentException("Could not open PDF.")
                         bytes to PdfPreview.render(context, bytes, 0)
                     }
+                    name = withContext(Dispatchers.IO) { documentName(context.contentResolver, uri) }
                     pdfBytes = result.first; pdf = result.second
                     status = "Read only · Local preview"
                 } catch (e: CancellationException) { status = "PDF opening canceled."; throw e }
-                catch (_: Exception) { status = "Could not open PDF. Encrypted, malformed or oversized files are unsupported." }
+                catch (_: Exception) { fail("Could not open PDF. Encrypted, malformed or oversized files are unsupported.") }
                 finally { loading = false; pdfJob = null }
             }
         }
@@ -222,14 +229,16 @@ private fun Reader() {
             scope.launch {
                 try {
                     require(uri.scheme == "content") { "Only selected content files are supported." }
-                    content = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.use(TextPreview::decode)
+                    val result = withContext(Dispatchers.IO) {
+                        val decoded = context.contentResolver.openInputStream(uri)?.use(TextPreview::decode)
                             ?: throw IllegalArgumentException("Could not open the document.")
+                        documentName(context.contentResolver, uri) to decoded
                     }
+                    name = result.first; content = result.second
                     status = "Read only · Local preview"
                 } catch (e: CancellationException) { throw e }
-                catch (e: IllegalArgumentException) { status = e.message ?: "Unsupported document." }
-                catch (_: Exception) { status = "Could not read the selected document." }
+                catch (e: IllegalArgumentException) { fail(e.message ?: "Unsupported document.") }
+                catch (_: Exception) { fail("Could not read the selected document.") }
                 finally { loading = false }
             }
         }
@@ -240,14 +249,15 @@ private fun Reader() {
             scope.launch {
                 try {
                     require(uri.scheme == "content") { "Only selected content files are supported." }
-                    goreeMark = runInterruptible(Dispatchers.IO) {
+                    val result = runInterruptible(Dispatchers.IO) {
                         val source = context.contentResolver.openInputStream(uri)?.use(GoreeMarkDocument::read)
                             ?: throw IllegalArgumentException("Could not open the document.")
-                        GoreeMarkDocument.decode(IsolatedGoreeMarkClient.preview(context, source).bytes)
+                        documentName(context.contentResolver, uri) to GoreeMarkDocument.decode(IsolatedGoreeMarkClient.preview(context, source).bytes)
                     }
+                    name = result.first; goreeMark = result.second
                 } catch (e: CancellationException) { throw e }
-                catch (e: IllegalArgumentException) { status = e.message ?: "Unsupported document." }
-                catch (_: Exception) { status = "GoreeMark viewing is unavailable on this device or build." }
+                catch (e: IllegalArgumentException) { fail(e.message ?: "Unsupported document.") }
+                catch (_: Exception) { fail("GoreeMark viewing is unavailable on this device or build.") }
                 finally { loading = false }
             }
         }
@@ -255,8 +265,9 @@ private fun Reader() {
     val text = content
     val marked = goreeMark
     val pdfPage = pdf
-    BackHandler(enabled = scrollMode || (focusMode && !pageDialog && !pagesOpen)) {
-        if (scrollMode) exitScroll() else focusMode = false
+    val open = text != null || marked != null || pdfPage != null
+    BackHandler(enabled = scrollMode || (open && !loading && !pageDialog && !pagesOpen) || (focusMode && !pageDialog && !pagesOpen)) {
+        if (scrollMode) exitScroll() else if (focusMode) focusMode = false else clearDocument()
     }
     if (pageDialog && pdfPage != null) {
         val target = PdfPreview.pageIndex(pageInput, pdfPage.total)
@@ -286,20 +297,20 @@ private fun Reader() {
             title = { Text("Pages · ${group.first + 1}–${group.last + 1} of ${pdfPage.total}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { loadPages(group.first - 1) }, enabled = !loading && group.first > 0) { Text("Previous") }
-                        TextButton(onClick = { loadPages(pdfPage.page) }, enabled = !loading) { Text("Current") }
-                        TextButton(onClick = { loadPages(group.last + 1) }, enabled = !loading && group.last + 1 < pdfPage.total) { Text("Next") }
+                    // Large text moves a button to the next line instead of breaking its word.
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { loadPages(group.first - 1) }, enabled = !loading && group.first > 0) { Text("Previous", softWrap = false) }
+                        TextButton(onClick = { loadPages(pdfPage.page) }, enabled = !loading) { Text("Current", softWrap = false) }
+                        TextButton(onClick = { loadPages(group.last + 1) }, enabled = !loading && group.last + 1 < pdfPage.total) { Text("Next", softWrap = false) }
                     }
                     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(group.toList(), key = { it }) { index ->
                             val thumb = previews[index]
                             val selected = index == pdfPage.page
-                            OutlinedCard(
-                                onClick = { closePages(); goTo(index) }, enabled = !loading,
-                                modifier = Modifier.fillMaxWidth(),
-                                border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                            Box(
+                                Modifier.fillMaxWidth().background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                    .clickable(enabled = !loading, role = Role.Button) { closePages(); goTo(index) }
                             ) {
                                 Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Surface(Modifier.size(72.dp, 96.dp), shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -310,7 +321,7 @@ private fun Reader() {
                                     }
                                     Column(Modifier.weight(1f).padding(top = 8.dp)) {
                                         Text("Page ${index + 1}", style = MaterialTheme.typography.titleMedium)
-                                        if (selected) Text("Current page", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                                        if (selected) Text("Current page", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }
@@ -334,21 +345,20 @@ private fun Reader() {
             }
         }
     }
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(if (focusMode) 4.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(if (focusMode) 4.dp else 12.dp)) {
-            if (!focusMode) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Viewer", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(8.dp))
-                    if (pdfJob != null && loading) TextButton(onClick = { pdfJob?.cancel() }) { Text("Cancel") }
-                    if (text != null || marked != null || pdfPage != null) OutlinedButton(onClick = { clearDocument() }, enabled = !loading) { Text("Close") }
+    val cancel: (() -> Unit)? = if (pdfJob != null && loading) ({ pdfJob?.cancel(); Unit }) else null
+    // The page area is the canvas for PDF pages and a plain reading surface for text.
+    Surface(modifier = Modifier.fillMaxSize(), color = if (text != null || marked != null) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background) {
+        if (!open) Box(Modifier.safeDrawingPadding()) {
+            HomeScreen(status, problem, loading, cancel) { format ->
+                when (format) {
+                    Format.GoreeMark -> goreeMarkLauncher.launch(arrayOf("text/*", "application/octet-stream"))
+                    Format.Text -> launcher.launch(arrayOf("text/*", "application/octet-stream"))
+                    Format.Pdf -> trustDialog = true
                 }
             }
-            if (!focusMode) Button(onClick = { goreeMarkLauncher.launch(arrayOf("text/*", "application/octet-stream")) }, enabled = !loading, modifier = Modifier.fillMaxWidth()) { Text("Open GoreeMark") }
-            if (!focusMode) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { launcher.launch(arrayOf("text/*", "application/octet-stream")) }, enabled = !loading, modifier = Modifier.weight(1f)) { Text("Open text") }
-                OutlinedButton(onClick = { trustDialog = true }, enabled = !loading, modifier = Modifier.weight(1f)) { Text("Open PDF") }
-            }
-            Surface(modifier = Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+        } else Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            if (!focusMode) DocumentBar(name, (marked?.let { it.trust + " · " } ?: "") + "Read only", cancel, { clearDocument() }, !loading)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (pdfPage != null && scrollMode) {
                     BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
                         val slotHeight = maxOf(200.dp, maxHeight * .94f)
@@ -395,21 +405,14 @@ private fun Reader() {
                             }
                         }
                     }
-                } else if (marked != null) Column(Modifier.fillMaxSize()) {
-                    Text(marked.trust + " · Read only", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
-                    GoreeMarkView(marked, Modifier.weight(1f))
-                } else if (text != null) SelectionContainer {
+                } else if (marked != null) GoreeMarkView(marked, Modifier.fillMaxSize())
+                else if (text != null) SelectionContainer {
                     Text(annotated, modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                         style = MaterialTheme.typography.bodyLarge)
-                } else Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Read without distractions", style = MaterialTheme.typography.headlineSmall)
-                    Text(status)
-                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text("GoreeMark, text and trusted PDF preview · More formats planned", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (pdfPage != null && scrollMode) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (pdfPage != null && scrollMode) ToolStrip {
+                Column(Modifier.fillMaxWidth()) {
                     Text("Page ${visibleReadingPage + 1} of ${pdfPage.total}", style = MaterialTheme.typography.titleSmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = { scope.launch { readingListState.scrollToItem(visibleReadingPage - 1) } }, enabled = visibleReadingPage > 0) { Text("Previous") }
@@ -432,8 +435,8 @@ private fun Reader() {
                         }) { Text("Retry page") }
                     }
                 }
-            } else if (pdfPage != null) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(Modifier.fillMaxWidth().padding(if (focusMode) 4.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(if (focusMode) 2.dp else 6.dp)) {
+            } else if (pdfPage != null) ToolStrip {
+                Column(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         OutlinedButton(onClick = { goTo(pdfPage.page - 1) }, enabled = !loading && pdfPage.page > 0) { Text("Previous") }
                         TextButton(onClick = { pageInput = (pdfPage.page + 1).toString(); pageDialog = true }, enabled = !loading) { Text("${pdfPage.page + 1} / ${pdfPage.total}") }
@@ -456,18 +459,17 @@ private fun Reader() {
                             goTo(pdfPage.page, if (pdfPage.sharp) PdfPreview.MAX_SIDE else PdfPreview.SHARP_SIDE)
                         }, enabled = !loading) { Text(if (pdfPage.sharp) "Sharp · 2400" else "Standard · 1600") }
                     }
-                    Text(if (fitWidth) "Fit width · display zoom" else "Fit page · display zoom", style = MaterialTheme.typography.labelSmall)
                     if (loading) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         if (focusMode) TextButton(onClick = { pdfJob?.cancel() }) { Text("Cancel rendering") }
                     }
-                    if (!focusMode || loading || status != "Read only · Local preview") Text(status, style = MaterialTheme.typography.bodySmall)
+                    if (status != "Read only · Local preview") Text(status, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (text != null) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (text != null) ToolStrip {
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedTextField(query, { query = it }, label = { Text("Find exact text") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text(if (query.isEmpty()) status else if (match >= 0) "First match highlighted" else "No match", style = MaterialTheme.typography.bodySmall)
+                    if (query.isNotEmpty()) Text(if (match >= 0) "First match highlighted" else "No match", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
