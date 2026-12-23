@@ -45,7 +45,7 @@ internal fun Option(label: String, enabled: Boolean = true, state: String? = nul
 @Composable
 internal fun ZoomOption(zoom: Float, onZoom: (Float) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Zoom ${(zoom * 100).toInt()}%", style = MaterialTheme.typography.bodyLarge,
+        Text("Zoom ${(zoom * 100).toInt()}%", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
         IconButton(onClick = { onZoom((zoom - .25f).coerceAtLeast(1f)) }, enabled = zoom > 1f) {
             Text("\u2212", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { contentDescription = "Zoom out" })
