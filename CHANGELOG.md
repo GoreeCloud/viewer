@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.2 |
+| Internal document revision | rev.3 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T08:40:31+00:00 |
+| Last edited | 2026-12-23T09:30:34+00:00 |
 
 ## 0.1.0-alpha.1 — development candidate (2026-12-06)
 
@@ -100,3 +100,7 @@
 - Back closes the open document before it leaves the app.
 - Problems are shown in the error color and announced to screen readers.
 - The hosted device checks open a text file and a PDF through the new screens.
+
+## 0.1.0-alpha.14 — development candidate (2026-12-23)
+- The Android app has its official icon, Reading Page, with round, rounded-square and themed forms.
+- CI checks that the icon files are unchanged and saves how a hosted phone draws them.
