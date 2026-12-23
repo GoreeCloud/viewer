@@ -1,8 +1,17 @@
 # GoreeCloud Viewer
 
+| Document control | Value |
+| --- | --- |
+| Status | Development candidate; not released |
+| Internal document revision | rev.1 |
+| External document version | 0.1.0 (draft) |
+| Last edited | 2026-12-23T07:35:17+00:00 |
+
 **Open anything. Read beautifully. Stay in control.**
 
-A native, local-first universal document viewer for Linux and Android under development. The 0.1.0-alpha.11 development candidate provides bounded read-only UTF-8 text preview and trusted PDF page rendering on Linux and Android. Full PDF fidelity, untrusted-document security, Office rendering, annotations, OCR, comparison and optional secure ecosystem integrations remain planned.
+A native, local-first universal document viewer for Linux and Android under development. The 0.1.0-alpha.12 development candidate provides bounded read-only UTF-8 text preview and trusted PDF page rendering on Linux and Android. Full PDF fidelity, untrusted-document security, Office rendering, annotations, OCR, comparison and optional secure ecosystem integrations remain planned.
+
+Read the [implemented features](docs/IMPLEMENTED%20FEATURES.md), [planned features](docs/PLANNED%20FEATURES.md), [roadmap](docs/ROADMAP.md), [integrations](docs/INTEGRATIONS.md), [competitive objectives](docs/COMPETITIVE-OBJECTIVES.md) and [change log](docs/CHANGELOGS.md).
 
 ## Development candidate
 

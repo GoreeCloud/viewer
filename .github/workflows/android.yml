@@ -82,12 +82,16 @@ jobs:
           "$adb" shell input keyevent 82
           mkdir -p "$RUNNER_TEMP/screens"
           failed=0
-          for name in goreemark pdf; do
-            timeout 300 "$adb" shell am instrument -r -w -e suite "$name" com.goreecloud.viewer.test/com.goreecloud.viewer.PdfSmokeInstrumentation | tee "$RUNNER_TEMP/$name"
+          for name in goreemark goreemark-dark pdf; do
+            # The second pass uses the dark theme and large text.
+            if [ "$name" = goreemark-dark ]; then "$adb" shell cmd uimode night yes; "$adb" shell settings put system font_scale 1.5
+            else "$adb" shell cmd uimode night no; "$adb" shell settings put system font_scale 1.0; fi
+            sleep 3
+            timeout 300 "$adb" shell am instrument -r -w -e suite "${name%-dark}" com.goreecloud.viewer.test/com.goreecloud.viewer.PdfSmokeInstrumentation | tee "$RUNNER_TEMP/$name"
             # RESULT_OK is -1. The instrument command itself exits 0 even when a check fails.
             grep -q 'stream=PASS' "$RUNNER_TEMP/$name" && grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/$name" || failed=1
           done
-          for shot in home document-1 document-2 document-3 refused failure; do
+          for shot in {,dark-}{home,document-1,table,document-2,document-3,refused,failure}; do
             if "$adb" shell run-as com.goreecloud.viewer test -f "files/$shot.png"; then
               "$adb" exec-out run-as com.goreecloud.viewer cat "files/$shot.png" > "$RUNNER_TEMP/screens/$shot.png"
             fi
