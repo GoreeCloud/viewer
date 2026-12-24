@@ -1,77 +1,79 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.goreecloud.viewer
 
-import android.os.Bundle
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
-import com.goreecloud.ui.material3.GoreeAccent
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge() // Status bar icons follow the light or dark theme.
-        setContent { GoreeCloudExpressiveTheme(accent = GoreeAccent.Iris, reduceMotion = true) { Reader() } }
+        enableEdgeToEdge() // Each screen sets the color of the system icons for its own background.
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        setContent { ViewerTheme { Reader() } }
     }
 }
+
+private class Problem(val format: Format, val reason: String)
+
+/** Room for the floating bar below a page. */
+private val BAR = 88.dp
+
 @Composable
 private fun Reader() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var content by remember { mutableStateOf<String?>(null) }
     var goreeMark by remember { mutableStateOf<GoreeMarkDocument?>(null) }
-    var status by remember { mutableStateOf("") }
-    var problem by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
-    fun fail(message: String) { status = message; problem = true }
+    var trust by remember { mutableStateOf(false) }
+    var opening by remember { mutableStateOf<Format?>(null) }
+    var problem by remember { mutableStateOf<Problem?>(null) }
+    var message by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
-    var pdfJob by remember { mutableStateOf<Job?>(null) }
-    var query by remember { mutableStateOf("") }
+    var job by remember { mutableStateOf<Job?>(null) }
     var pdf by remember { mutableStateOf<PdfPreview.Page?>(null) }
     var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
     val pageZoom = remember { PageZoom() }
     var focusMode by remember { mutableStateOf(false) }
-    var trustDialog by remember { mutableStateOf(false) }
     var pageDialog by remember { mutableStateOf(false) }
-    var pageInput by remember { mutableStateOf("") }
+    var options by remember { mutableStateOf(false) }
     var pagesOpen by remember { mutableStateOf(false) }
     var groupAnchor by remember { mutableStateOf(0) }
     var previews by remember { mutableStateOf<Map<Int, PdfPreview.Page>>(emptyMap()) }
@@ -83,18 +85,23 @@ private fun Reader() {
     val readingListState = rememberLazyListState()
     var readingPages by remember { mutableStateOf<Map<Int, PdfPreview.Page>>(emptyMap()) }
     var readingFailed by remember { mutableStateOf<Set<Int>>(emptySet()) }
+
     fun exitScroll() {
-        if (scrollMode && loading) pdfJob?.cancel()
+        if (scrollMode && loading) job?.cancel()
         scrollMode = false
         readingAnchor = -1
         readingPages = emptyMap()
         readingFailed = emptySet()
     }
     fun closePages() {
+        if (pagesOpen && loading) job?.cancel()
         pagesOpen = false
         previews = emptyMap()
         previewFailed = emptySet()
     }
+    /** One page is read at a time. What is still being read is stopped before the next request. */
+    fun next(block: () -> Unit) { scope.launch { job?.cancelAndJoin(); block() } }
+
     fun loadReading(anchor: Int) {
         val bytes = pdfBytes ?: return
         val current = pdf ?: return
@@ -111,7 +118,7 @@ private fun Reader() {
         if (current.page in window && !current.sharp) readingPages = readingPages + (current.page to current)
         readingFailed = readingFailed.filter { it in window }.toSet()
         loading = true
-        pdfJob = scope.launch {
+        job = scope.launch {
             try {
                 for (index in PdfPreview.readingOrder(anchor, current.total)) {
                     if (index in readingPages || index in readingFailed) continue
@@ -122,13 +129,13 @@ private fun Reader() {
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { readingFailed = readingFailed + index }
                 }
-            } finally { loading = false; pdfJob = null }
+            } finally { loading = false; job = null }
         }
     }
     LaunchedEffect(scrollMode) {
         if (scrollMode) readingListState.scrollToItem(readingStart)
     }
-    // Track the item nearest the viewport center; a fixed-height slot avoids layout jumps when pixels arrive.
+    // Track the page nearest the middle; equal slots avoid layout jumps when the pictures arrive.
     val centeredReadingPage by remember {
         derivedStateOf {
             val info = readingListState.layoutInfo
@@ -156,7 +163,7 @@ private fun Reader() {
         previewFailed = emptySet()
         pagesOpen = true
         loading = true
-        pdfJob = scope.launch {
+        job = scope.launch {
             try {
                 for (index in group) {
                     try {
@@ -166,15 +173,16 @@ private fun Reader() {
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { previewFailed = previewFailed + index }
                 }
-            } finally { loading = false; pdfJob = null }
+            } finally { loading = false; job = null }
         }
     }
     fun clearDocument() {
+        job?.cancel()
         exitScroll()
         closePages()
-        focusMode = false; pageZoom.reset()
-        content = null; goreeMark = null; pdf = null; pdfBytes = null; query = ""; pageDialog = false; pageInput = ""
-        status = ""; problem = false; name = ""
+        focusMode = false; pageZoom.reset(); options = false
+        content = null; goreeMark = null; pdf = null; pdfBytes = null; pageDialog = false
+        trust = false; problem = null; message = ""; name = ""
     }
     fun show(page: PdfPreview.Page) {
         if (page.page != pdf?.page) pageZoom.toTop()
@@ -186,268 +194,190 @@ private fun Reader() {
         if (loading || index !in 0 until current.total || !PdfPreview.validSide(side) || side == PdfPreview.THUMB_SIDE ||
             (index == current.page && current.sharp == (side == PdfPreview.SHARP_SIDE))) return
         loading = true
-        pdfJob = scope.launch {
+        message = ""
+        job = scope.launch {
             try {
                 val result = runInterruptible(Dispatchers.IO) { PdfPreview.render(context, bytes, index, side) }
                 if (result.total != current.total) { result.bitmap.recycle(); error("Page count changed.") }
                 show(result)
-                status = "Read only · Local preview"
-            } catch (e: CancellationException) { status = "Rendering canceled; previous page retained."; throw e }
-            catch (_: Exception) { status = "Page render failed; previous page retained." }
-            finally { loading = false; pdfJob = null }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { message = "Page ${index + 1} can’t be shown. This is still page ${current.page + 1}." }
+            finally { loading = false; job = null }
         }
     }
-    val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
-            clearDocument(); loading = true; status = "Opening trusted PDF…"
-            pdfJob = scope.launch {
-                try {
-                    require(uri.scheme == "content")
-                    val result = runInterruptible(Dispatchers.IO) {
-                        val bytes = context.contentResolver.openInputStream(uri)?.use(PdfPreview::read)
-                            ?: throw IllegalArgumentException("Could not open PDF.")
-                        bytes to PdfPreview.render(context, bytes, 0)
-                    }
-                    name = withContext(Dispatchers.IO) { documentName(context.contentResolver, uri) }
-                    pdfBytes = result.first; pdf = result.second
-                    status = "Read only · Local preview"
-                } catch (e: CancellationException) { status = "PDF opening canceled."; throw e }
-                catch (_: Exception) { fail("Could not open PDF. Encrypted, malformed or oversized files are unsupported.") }
-                finally { loading = false; pdfJob = null }
-            }
+
+    /** Opens one chosen file. The page underneath changes only when the whole document could be read. */
+    fun open(format: Format, uri: Uri?, read: (Uri) -> () -> Unit) {
+        if (uri == null) return
+        clearDocument()
+        opening = format; loading = true
+        job = scope.launch {
+            try {
+                val show = runInterruptible(Dispatchers.IO) {
+                    require(uri.scheme == "content") { "Choose the file with the file picker." }
+                    val title = documentName(context.contentResolver, uri)
+                    val put = read(uri); { name = title; put() }
+                }
+                show()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { problem = Problem(format, reason(format, e)) }
+            finally { opening = null; loading = false; job = null }
         }
     }
-    if (trustDialog) AlertDialog(
-        onDismissRequest = { trustDialog = false },
-        title = { Text("Trusted PDF preview") },
-        text = { Text("Development preview. Only open documents you created or trust. An isolated renderer is required, but hostile-document qualification is incomplete. PDFs up to 16 MiB; encrypted files unsupported.") },
-        confirmButton = { TextButton(onClick = { trustDialog = false; pdfLauncher.launch(arrayOf("application/pdf")) }) { Text("Continue") } },
-        dismissButton = { TextButton(onClick = { trustDialog = false }) { Text("Cancel") } }
-    )
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
-            clearDocument(); loading = true; status = "Opening document…"
-            scope.launch {
-                try {
-                    require(uri.scheme == "content") { "Only selected content files are supported." }
-                    val result = withContext(Dispatchers.IO) {
-                        val decoded = context.contentResolver.openInputStream(uri)?.use(TextPreview::decode)
-                            ?: throw IllegalArgumentException("Could not open the document.")
-                        documentName(context.contentResolver, uri) to decoded
-                    }
-                    name = result.first; content = result.second
-                    status = "Read only · Local preview"
-                } catch (e: CancellationException) { throw e }
-                catch (e: IllegalArgumentException) { fail(e.message ?: "Unsupported document.") }
-                catch (_: Exception) { fail("Could not read the selected document.") }
-                finally { loading = false }
-            }
+    fun stream(uri: Uri) = requireNotNull(context.contentResolver.openInputStream(uri)) { "It couldn’t be opened." }
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { chosen ->
+        open(Format.Pdf, chosen) { uri ->
+            val bytes = stream(uri).use(PdfPreview::read)
+            val first = PdfPreview.render(context, bytes, 0); { pdfBytes = bytes; pdf = first }
         }
     }
-    val goreeMarkLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
-            clearDocument(); loading = true; status = "Opening GoreeMark document…"
-            scope.launch {
-                try {
-                    require(uri.scheme == "content") { "Only selected content files are supported." }
-                    val result = runInterruptible(Dispatchers.IO) {
-                        val source = context.contentResolver.openInputStream(uri)?.use(GoreeMarkDocument::read)
-                            ?: throw IllegalArgumentException("Could not open the document.")
-                        documentName(context.contentResolver, uri) to GoreeMarkDocument.decode(IsolatedGoreeMarkClient.preview(context, source).bytes)
-                    }
-                    name = result.first; goreeMark = result.second
-                } catch (e: CancellationException) { throw e }
-                catch (e: IllegalArgumentException) { fail(e.message ?: "Unsupported document.") }
-                catch (_: Exception) { fail("GoreeMark viewing is unavailable on this device or build.") }
-                finally { loading = false }
-            }
+    val textPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { chosen ->
+        open(Format.Text, chosen) { uri -> val text = stream(uri).use(TextPreview::decode); { content = text } }
+    }
+    val goreeMarkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { chosen ->
+        open(Format.GoreeMark, chosen) { uri ->
+            val source = stream(uri).use(GoreeMarkDocument::read)
+            val document = GoreeMarkDocument.decode(IsolatedGoreeMarkClient.preview(context, source).bytes); { goreeMark = document }
         }
     }
+    fun choose(format: Format) {
+        when (format) {
+            Format.GoreeMark -> goreeMarkPicker.launch(arrayOf("text/*", "application/octet-stream"))
+            Format.Text -> textPicker.launch(arrayOf("text/*", "application/octet-stream"))
+            Format.Pdf -> { problem = null; trust = true }
+        }
+    }
+
     val text = content
     val marked = goreeMark
-    val pdfPage = pdf
-    val open = text != null || marked != null || pdfPage != null
-    BackHandler(enabled = scrollMode || (open && !loading && !pageDialog && !pagesOpen) || (focusMode && !pageDialog && !pagesOpen)) {
-        if (scrollMode) exitScroll() else if (focusMode) focusMode = false else clearDocument()
-    }
-    if (pageDialog && pdfPage != null) {
-        val target = PdfPreview.pageIndex(pageInput, pdfPage.total)
-        AlertDialog(
-            onDismissRequest = { pageDialog = false },
-            title = { Text("Go to page") },
-            text = {
-                OutlinedTextField(
-                    value = pageInput,
-                    onValueChange = { if (it.length <= 5 && it.all { c -> c in '0'..'9' }) pageInput = it },
-                    singleLine = true,
-                    label = { Text("Page 1–${pdfPage.total}") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    isError = pageInput.isNotEmpty() && target == null
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { if (target != null) { pageDialog = false; goTo(target) } }, enabled = target != null && !loading) { Text("Go") }
-            },
-            dismissButton = { TextButton(onClick = { pageDialog = false }) { Text("Cancel") } }
-        )
-    }
-    if (pagesOpen && pdfPage != null) {
-        val group = PdfPreview.pageGroup(groupAnchor, pdfPage.total)
-        AlertDialog(
-            onDismissRequest = { if (!loading) closePages() },
-            title = { Text("Pages · ${group.first + 1}–${group.last + 1} of ${pdfPage.total}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Large text moves a button to the next line instead of breaking its word.
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { loadPages(group.first - 1) }, enabled = !loading && group.first > 0) { Text("Previous", softWrap = false) }
-                        TextButton(onClick = { loadPages(pdfPage.page) }, enabled = !loading) { Text("Current", softWrap = false) }
-                        TextButton(onClick = { loadPages(group.last + 1) }, enabled = !loading && group.last + 1 < pdfPage.total) { Text("Next", softWrap = false) }
-                    }
-                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(group.toList(), key = { it }) { index ->
-                            val thumb = previews[index]
-                            val selected = index == pdfPage.page
-                            Box(
-                                Modifier.fillMaxWidth().background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                                    .clickable(enabled = !loading, role = Role.Button) { closePages(); goTo(index) }
-                            ) {
-                                Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Surface(Modifier.size(72.dp, 96.dp), shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainer) {
-                                        if (thumb != null) Image(thumb.bitmap.asImageBitmap(), contentDescription = "Preview of page ${index + 1}", contentScale = ContentScale.Fit)
-                                        else Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                                            Text(if (index in previewFailed) "Unavailable" else if (loading) "Loading" else "Not loaded", style = MaterialTheme.typography.labelSmall)
-                                        }
-                                    }
-                                    Column(Modifier.weight(1f).padding(top = 8.dp)) {
-                                        Text("Page ${index + 1}", style = MaterialTheme.typography.titleMedium)
-                                        if (selected) Text("Current page", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelMedium)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { if (loading) pdfJob?.cancel() else closePages() }) { Text(if (loading) "Cancel loading" else "Done") }
-            }
-        )
-    }
-    val match = if (text != null && query.isNotEmpty()) text.indexOf(query) else -1
-    val highlight = MaterialTheme.colorScheme.primaryContainer
-    val annotated = remember(text, query, match, highlight) {
-        if (text == null) AnnotatedString("") else buildAnnotatedString {
-            if (match < 0) append(text) else {
-                append(text.substring(0, match))
-                withStyle(SpanStyle(background = highlight)) { append(text.substring(match, match + query.length)) }
-                append(text.substring(match + query.length))
-            }
+    val page = pdf
+    val failed = problem
+    val busy = opening
+    // Reading a page is quick. Say so only when it is not, so the bar does not flicker.
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(loading) { slow = false; if (loading) { delay(400); slow = true } }
+
+    BackHandler(busy != null || trust || failed != null || text != null || marked != null || page != null) {
+        when {
+            pagesOpen -> closePages()
+            focusMode -> focusMode = false
+            scrollMode -> exitScroll()
+            else -> clearDocument()
         }
     }
-    val cancel: (() -> Unit)? = if (pdfJob != null && loading) ({ pdfJob?.cancel(); Unit }) else null
-    // The page area is the canvas for PDF pages and a plain reading surface for text.
-    Surface(modifier = Modifier.fillMaxSize(), color = if (text != null || marked != null) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background) {
-        if (!open) Box(Modifier.safeDrawingPadding()) {
-            HomeScreen(status, problem, loading, cancel) { format ->
-                when (format) {
-                    Format.GoreeMark -> goreeMarkLauncher.launch(arrayOf("text/*", "application/octet-stream"))
-                    Format.Text -> launcher.launch(arrayOf("text/*", "application/octet-stream"))
-                    Format.Pdf -> trustDialog = true
-                }
-            }
-        } else Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            if (!focusMode) DocumentBar(name, (marked?.let { it.trust + " · " } ?: "") + "Read only", cancel, { clearDocument() }, !loading)
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (pdfPage != null && scrollMode) {
-                    BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
-                        val slotHeight = maxOf(200.dp, maxHeight * .94f)
-                        LazyColumn(Modifier.fillMaxSize(), state = readingListState,
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally) {
-                            items(pdfPage.total, key = { it }) { index ->
-                                val raster = readingPages[index]
-                                Column(Modifier.fillMaxWidth().height(slotHeight), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    TextButton(onClick = {
-                                        if (raster != null) { show(raster); exitScroll(); status = "Read only · Local preview" }
-                                        else { exitScroll(); goTo(index, PdfPreview.MAX_SIDE) }
-                                    }, enabled = !loading) { Text("Page ${index + 1} · Open single") }
-                                    if (raster != null) {
-                                        Image(raster.bitmap.asImageBitmap(), contentDescription = "PDF page ${index + 1}",
-                                            modifier = Modifier.fillMaxWidth().weight(1f), contentScale = ContentScale.Fit)
-                                    } else Surface(Modifier.fillMaxWidth().weight(1f), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            Text(if (index in readingFailed) "Page unavailable" else "Loading when visible…")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else if (pdfPage != null) {
-                    PdfPageView(pdfPage.bitmap, "PDF page ${pdfPage.page + 1} of ${pdfPage.total}", pageZoom,
-                        Modifier.fillMaxSize().padding(if (focusMode) 2.dp else 8.dp))
-                } else if (marked != null) GoreeMarkView(marked, Modifier.fillMaxSize())
-                else if (text != null) SelectionContainer {
-                    Text(annotated, modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                        style = MaterialTheme.typography.bodyLarge)
-                }
-            }
-            if (pdfPage != null && scrollMode) ToolStrip {
-                PageBar(
-                    visibleReadingPage, pdfPage.total, visibleReadingPage > 0, visibleReadingPage + 1 < pdfPage.total,
-                    { scope.launch { readingListState.scrollToItem(visibleReadingPage - 1) } },
-                    { scope.launch { readingListState.scrollToItem(visibleReadingPage + 1) } }, onPage = null, pageEnabled = false
-                ) { close ->
-                    Option("Single page", enabled = !loading) {
-                        close()
-                        val target = visibleReadingPage
-                        val raster = readingPages[target]
-                        if (raster != null) { show(raster); exitScroll() }
-                        else { exitScroll(); goTo(target, PdfPreview.MAX_SIDE) }
-                    }
-                    Option("Back to page ${pdfPage.page + 1}") { close(); exitScroll() }
-                }
-                if (loading) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    TextButton(onClick = { pdfJob?.cancel() }) { Text("Cancel loading") }
-                } else if (visibleReadingPage !in readingPages) {
-                    TextButton(onClick = {
+    when {
+        busy != null -> OpeningScreen(busy) { job?.cancel() }
+        trust -> TrustScreen({ pdfPicker.launch(arrayOf("application/pdf")) }) { trust = false }
+        failed != null -> ProblemScreen(failed.format, failed.reason, ::choose)
+        text != null -> Document(name, "Text, read only", MaterialTheme.colorScheme.background, ::clearDocument) { TextReader(text, Modifier.fillMaxSize()) }
+        // The engine's own words say how far the source can be trusted.
+        marked != null -> Document(name, "Read only. " + marked.trust, MaterialTheme.colorScheme.background, ::clearDocument) { GoreeMarkView(marked, Modifier.fillMaxSize()) }
+        page != null && pagesOpen -> {
+            SystemIcons(MaterialTheme.colorScheme.background)
+            PagesScreen(name, page.total, page.page, PdfPreview.pageGroup(groupAnchor, page.total), previews, previewFailed,
+                onGroup = { anchor -> next { loadPages(anchor) } }, onOpen = { index -> closePages(); next { goTo(index) } }, onClose = ::closePages)
+        }
+        page != null -> Document(name, "PDF, read only", look.desk, ::clearDocument, bar = !focusMode) {
+            val barRoom = BAR + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            if (scrollMode) ReadingList(page, readingPages, readingFailed, readingListState, barRoom) { index ->
+                val raster = readingPages[index]
+                exitScroll()
+                if (raster != null) show(raster) else next { goTo(index, PdfPreview.MAX_SIDE) }
+            } else PdfPageView(page.bitmap, "PDF page ${page.page + 1} of ${page.total}", pageZoom, Modifier.fillMaxSize(),
+                margin = if (focusMode) 8.dp else 24.dp, reserve = if (focusMode) 0.dp else barRoom, onTap = if (focusMode) ({ focusMode = false }) else null)
+
+            var hint by remember(focusMode) { mutableStateOf(focusMode) }
+            LaunchedEffect(focusMode) { delay(4000); hint = false }
+            Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(sides).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+                if (focusMode) { if (hint) BarMessage("Tap the page to bring the controls back.") }
+                else if (scrollMode) {
+                    if (!loading && visibleReadingPage in readingFailed) BarMessage("Page ${visibleReadingPage + 1} can’t be shown.", "Try again") {
                         readingFailed = readingFailed - visibleReadingPage
                         loadReading(visibleReadingPage)
-                    }) { Text("Retry page") }
-                }
-            } else if (pdfPage != null) ToolStrip {
-                PageBar(
-                    pdfPage.page, pdfPage.total, !loading && pdfPage.page > 0, !loading && pdfPage.page + 1 < pdfPage.total,
-                    { goTo(pdfPage.page - 1) }, { goTo(pdfPage.page + 1) },
-                    { pageInput = (pdfPage.page + 1).toString(); pageDialog = true }, !loading
-                ) { close ->
-                    ZoomOption(pageZoom.zoom) { pageZoom.change(it) }
-                    if (pageZoom.zoom != 1f) Option("Reset zoom") { pageZoom.change(1f) }
-                    Option(if (pageZoom.fitWidth) "Fit page" else "Fit width") { close(); pageZoom.toggleFit() }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    if (!focusMode) {
-                        Option("Pages", enabled = !loading) { close(); loadPages(pdfPage.page) }
-                        Option("Scroll pages", enabled = !loading) { close(); loadReading(pdfPage.page) }
                     }
-                    Option(if (focusMode) "Exit focus" else "Focus", enabled = focusMode || !loading) { close(); focusMode = !focusMode }
-                    Option("Sharper page", enabled = !loading, state = if (pdfPage.sharp) "On" else "Off") {
-                        close(); goTo(pdfPage.page, if (pdfPage.sharp) PdfPreview.MAX_SIDE else PdfPreview.SHARP_SIDE)
-                    }
+                    PageBar(visibleReadingPage, page.total, slow, visibleReadingPage > 0, visibleReadingPage + 1 < page.total,
+                        { scope.launch { readingListState.animateScrollToItem(visibleReadingPage - 1) } },
+                        { scope.launch { readingListState.animateScrollToItem(visibleReadingPage + 1) } },
+                        onPage = null, onOptions = { options = true }, onCancel = { job?.cancel() })
+                } else {
+                    if (message.isNotEmpty()) BarMessage(message)
+                    PageBar(page.page, page.total, slow, !loading && page.page > 0, !loading && page.page + 1 < page.total,
+                        { goTo(page.page - 1) }, { goTo(page.page + 1) },
+                        onPage = { if (!loading) pageDialog = true }, onOptions = { options = true }, onCancel = { job?.cancel() })
                 }
-                if (loading) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    if (focusMode) TextButton(onClick = { pdfJob?.cancel() }) { Text("Cancel rendering") }
-                }
-                if (status != "Read only · Local preview") Text(status, style = MaterialTheme.typography.bodySmall)
             }
-            if (text != null) ToolStrip {
-                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedTextField(query, { query = it }, label = { Text("Find exact text") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    if (query.isNotEmpty()) Text(if (match >= 0) "First match highlighted" else "No match", style = MaterialTheme.typography.bodySmall)
+            OptionsSheet(options, { options = false }) {
+                if (scrollMode) {
+                    Text("Scrolling through pages", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp, bottom = 16.dp))
+                    Option(Icons.single, "Show page ${visibleReadingPage + 1} on its own") {
+                        options = false
+                        val target = visibleReadingPage
+                        val raster = readingPages[target]
+                        exitScroll()
+                        if (raster != null) show(raster) else next { goTo(target, PdfPreview.MAX_SIDE) }
+                    }
+                    if (visibleReadingPage != page.page) Option(Icons.previous, "Back to page ${page.page + 1}") { options = false; exitScroll() }
+                } else {
+                    ZoomOption(pageZoom.zoom) { pageZoom.change(it) }
+                    Option(Icons.width, "Fit to width", on = pageZoom.fitWidth) { pageZoom.toggleFit() }
+                    Option(Icons.sharp, "Sharper page", enabled = !loading, on = page.sharp) {
+                        goTo(page.page, if (page.sharp) PdfPreview.MAX_SIDE else PdfPreview.SHARP_SIDE)
+                    }
+                    Option(Icons.focus, "Hide everything but the page") { options = false; focusMode = true }
+                    Option(Icons.scroll, "Scroll through pages") { options = false; next { loadReading(page.page) } }
+                    Option(Icons.pages, "All pages") { options = false; next { loadPages(page.page) } }
                 }
+            }
+            if (pageDialog) PageDialog(page.page, page.total, { pageDialog = false }) { pageDialog = false; goTo(it) }
+        }
+        else -> HomeScreen(::choose)
+    }
+}
+
+/** Plain words for the problem screen. Only messages written for people are shown, never technical ones. */
+internal fun reason(format: Format, error: Exception): String {
+    val refused = error is IllegalArgumentException
+    val plain = error.message?.takeIf { text -> refused && listOf("It ", "It’s ", "Choose ").any(text::startsWith) }
+    return when (format) {
+        Format.Pdf -> "It may be damaged, larger than 16 MB or protected with a password."
+        Format.Text -> plain ?: "It couldn’t be read."
+        Format.GoreeMark -> plain ?: if (refused) "Viewer can’t show everything in it, so it stays closed."
+            else "GoreeMark files can’t be shown on this device or in this build."
+    }
+}
+
+/** An open document: its bar, and a canvas that fills the rest of the window. */
+@Composable
+private fun Document(name: String, detail: String, canvas: Color, onClose: () -> Unit, bar: Boolean = true, content: @Composable BoxScope.() -> Unit) {
+    SystemIcons(if (bar) MaterialTheme.colorScheme.background else canvas)
+    Surface(Modifier.fillMaxSize(), color = canvas) {
+        Column(Modifier.fillMaxSize()) {
+            if (bar) DocumentBar(name, detail, onClose = onClose) else Spacer(Modifier.statusBarsPadding())
+            Box(Modifier.weight(1f).fillMaxWidth(), content = content)
+        }
+    }
+}
+
+/** All pages under each other. Every slot has the shape of the first page shown, so nothing jumps. */
+@Composable
+private fun ReadingList(
+    current: PdfPreview.Page, pages: Map<Int, PdfPreview.Page>, failed: Set<Int>,
+    state: LazyListState, barRoom: Dp, onOpen: (Int) -> Unit
+) = BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(sides)) {
+    val ratio = remember { current.bitmap.height.toFloat() / current.bitmap.width }
+    val width = minOf(maxWidth - 48.dp, 680.dp)
+    val slot = (width * ratio).coerceIn(120.dp, maxHeight * 2)
+    // The first and the last page can reach the middle too.
+    val edge = ((maxHeight - slot) / 2).coerceAtLeast(24.dp)
+    LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(top = edge, bottom = maxOf(edge, barRoom + 16.dp)),
+        verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        items(current.total, key = { it }) { index ->
+            val raster = pages[index]
+            Box(Modifier.size(width, slot).clickable(onClickLabel = "Show it on its own", role = Role.Button) { onOpen(index) }
+                .then(if (raster == null) Modifier.background(MaterialTheme.colorScheme.surfaceVariant) else Modifier)
+                .semantics { contentDescription = "PDF page ${index + 1}" + if (index in failed) ", can’t be shown" else "" }, Alignment.Center) {
+                if (raster != null) Image(raster.bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             }
         }
     }

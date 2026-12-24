@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.7 |
+| Internal document revision | rev.8 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T19:08:50+00:00 |
+| Last edited | 2026-12-24T20:10:00+00:00 |
 
 Implemented means present on this branch with tests on synthetic files. It does not mean released or independently reviewed.
 
@@ -16,7 +16,8 @@ Implemented means present on this branch with tests on synthetic files. It does 
 | Text preview with search, up to 2 MiB | Yes | Yes | [FOUNDATION.md](FOUNDATION.md) |
 | Trusted PDF viewing in an isolated process | Yes | Yes | [PDF-PREVIEW.md](PDF-PREVIEW.md), [ALPHA5-RENDERER-RESILIENCE.md](ALPHA5-RENDERER-RESILIENCE.md) |
 | Page navigation, reading modes, continuous reading, sharp pages | Yes | Yes | [ALPHA10-SHARP-RENDERING.md](ALPHA10-SHARP-RENDERING.md) and the earlier alpha documents |
-| One row of PDF controls with an Options menu | Yes | Yes | [CHANGELOG.md](../CHANGELOG.md) |
+| The founder-approved look of 2026-12-24, light and dark | No | Yes | [CHANGELOG.md](../CHANGELOG.md) |
+| One row of PDF controls with more options in a menu or sheet | Yes | Yes | [CHANGELOG.md](../CHANGELOG.md) |
 | Two-finger zoom on a PDF page, 100% to 200% | No | Yes | [CHANGELOG.md](../CHANGELOG.md) |
 | GoreeMark `.gmd` source, read-only | Optional build | Yes | [GOREEMARK.md](GOREEMARK.md) |
 | GoreeMark packages, signatures, encryption and forms | Optional build | No | [GOREEMARK.md](GOREEMARK.md) |

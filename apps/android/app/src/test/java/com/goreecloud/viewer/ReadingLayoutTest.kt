@@ -48,6 +48,13 @@ class ReadingLayoutTest {
         repeat(100) { val next = size * 1.005f; scroll = ReadingLayout.scrollAfterZoom(scroll, 800f, size, next, 300f, 300f); size = next }
         assertEquals(ReadingLayout.scrollAfterZoom(0f, 800f, 800f, size, 300f, 300f), scroll, 0.1f)
     }
+    @Test fun aHeldPlaceComesBackAfterTheMargins() {
+        // A page narrower than the view stays centered while it grows, then the held place returns under the fingers.
+        val held = ReadingLayout.pointAt(0f, 1000f, 800f, 200f)
+        assertEquals(0f, ReadingLayout.scrollTo(held, 1000f, 900f, 200f), 0f)
+        val scroll = ReadingLayout.scrollTo(held, 1000f, 1600f, 200f)
+        assertEquals(200f, held * 1600f - scroll, 0.01f)
+    }
     @Test fun zoomNeverLeavesThePage() {
         assertEquals(0f, ReadingLayout.scrollAfterZoom(0f, 800f, 800f, 1000f, 0f, 700f), 0f)
         assertEquals(200f, ReadingLayout.scrollAfterZoom(0f, 800f, 800f, 1000f, 800f, -900f), 0f)

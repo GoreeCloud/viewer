@@ -19,10 +19,17 @@ internal object ReadingLayout {
      * Scroll position on one axis after a zoom, so the page point under [from] ends up under [to].
      * A page smaller than the view is centered. The result stays inside the page.
      */
-    fun scrollAfterZoom(scroll: Float, view: Float, old: Float, new: Float, from: Float, to: Float): Float {
-        require(view > 0 && old > 0 && new > 0)
-        val point = (scroll + from - maxOf(0f, (view - old) / 2)) / old
-        return (maxOf(0f, (view - new) / 2) + point * new - to).coerceIn(0f, maxOf(0f, new - view))
+    fun scrollAfterZoom(scroll: Float, view: Float, old: Float, new: Float, from: Float, to: Float): Float =
+        scrollTo(pointAt(scroll, view, old, from), view, new, to)
+    /** The place on the page under [at], as a share of its length. */
+    fun pointAt(scroll: Float, view: Float, size: Float, at: Float): Float {
+        require(view > 0 && size > 0)
+        return (scroll + at - maxOf(0f, (view - size) / 2)) / size
+    }
+    /** The scroll position that brings [point] of the page under [at], as far as the page reaches. */
+    fun scrollTo(point: Float, view: Float, size: Float, at: Float): Float {
+        require(view > 0 && size > 0)
+        return (maxOf(0f, (view - size) / 2) + point * size - at).coerceIn(0f, maxOf(0f, size - view))
     }
     /** The next quarter step up or down, also from a level set with two fingers. */
     fun stepZoom(zoom: Float, up: Boolean): Float {
