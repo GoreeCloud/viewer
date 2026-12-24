@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -150,7 +152,8 @@ internal fun DocumentBar(name: String, detail: String, closeLabel: String = "Clo
 @Composable
 internal fun TextReader(text: String, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    var query by remember(text) { mutableStateOf("") }
+    val field = remember(text) { TextFieldState() }
+    val query = field.text.toString()
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     val match = remember(text, query) { if (query.isEmpty()) -1 else text.indexOf(query) }
     val scroll = rememberScrollState()
@@ -169,7 +172,7 @@ internal fun TextReader(text: String, modifier: Modifier = Modifier) {
             }
         }
         BottomFade(scheme.background, 96.dp)
-        FindBar(query, { query = it }, if (query.isEmpty()) null else if (match >= 0) "First match" else "No match",
+        FindBar(field, if (query.isEmpty()) null else if (match >= 0) "First match" else "No match",
             Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -189,7 +192,7 @@ private fun DrawScope.pill(layout: TextLayoutResult, from: Int, to: Int, color: 
 }
 
 @Composable
-private fun FindBar(query: String, onQuery: (String) -> Unit, result: String?, modifier: Modifier) {
+private fun FindBar(field: TextFieldState, result: String?, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val answer: @Composable () -> Unit = {
@@ -200,19 +203,19 @@ private fun FindBar(query: String, onQuery: (String) -> Unit, result: String?, m
         Row(Modifier.heightIn(min = 64.dp).padding(start = 22.dp, end = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Icon(Icons.find, null, Modifier.size(24.dp), tint = scheme.primary)
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                BasicTextField(query, onQuery, Modifier.fillMaxWidth().semantics { contentDescription = "Find exact text" }, singleLine = true,
+                BasicTextField(field, Modifier.fillMaxWidth().semantics { contentDescription = "Find exact text" }, lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = MaterialTheme.typography.titleMedium.copy(color = scheme.onSurface), cursorBrush = SolidColor(scheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                    decorationBox = { field ->
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), onKeyboardAction = { focus.clearFocus() },
+                    decorator = { words ->
                         Box(contentAlignment = Alignment.CenterStart) {
-                            if (query.isEmpty()) Text("Find exact text", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1)
-                            field()
+                            if (field.text.isEmpty()) Text("Find exact text", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1)
+                            words()
                         }
                     })
                 if (largeText) answer()
             }
             if (!largeText) answer()
-            if (query.isNotEmpty()) RoundButton(Icons.close, "Clear the search", size = 48.dp, glyph = 20.dp) { onQuery("") } else Spacer(Modifier.width(6.dp))
+            if (field.text.isNotEmpty()) RoundButton(Icons.close, "Clear the search", size = 48.dp, glyph = 20.dp) { field.clearText() } else Spacer(Modifier.width(6.dp))
         }
     }
 }

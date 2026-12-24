@@ -256,7 +256,7 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             press("Text")
             await("Garden notes"); await("Find exact text"); await("viewer-notes"); capture("text.png")
             check(find("won’t open") == null) { "Old message is still shown." }
-            fun search(words: String) = check(await("Find exact text").performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,
+            fun search(words: String) = check(checkNotNull(first(uiAutomation.rootInActiveWindow) { it.isEditable }).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,
                 Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, words) })) { "Could not type." }
             search("herbs each"); await("First match"); settled(); capture("text-found.png")
             search("pear tree"); await("First match"); settled(); capture("text-found-far.png")

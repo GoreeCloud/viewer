@@ -196,7 +196,7 @@ internal fun FloatingBar(modifier: Modifier = Modifier, content: @Composable () 
 @Composable
 internal fun BoxScope.BottomFade(color: Color, height: Dp) = Spacer(
     Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars.add(WindowInsets(bottom = height)))
-        .background(Brush.verticalGradient(0f to color.copy(alpha = 0f), 0.7f to color)))
+        .background(Brush.verticalGradient(0f to color.copy(alpha = 0f), 0.5f to color)))
 
 /** One family of line icons, drawn for this app on a 24-unit grid with a 2-unit stroke. */
 internal object Icons {

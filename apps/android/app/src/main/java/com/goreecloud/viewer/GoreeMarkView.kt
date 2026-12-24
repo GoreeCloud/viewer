@@ -61,6 +61,7 @@ internal fun GoreeMarkView(document: GoreeMarkDocument, modifier: Modifier = Mod
                 }
             }
         }
+        BottomFade(MaterialTheme.colorScheme.background, 24.dp)
     }
 }
 
@@ -110,7 +111,9 @@ private fun CheckLine(done: Boolean, text: AnnotatedString) {
     val scheme = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { stateDescription = if (done) "Done" else "Not done" }, Arrangement.spacedBy(14.dp)) {
         val shape = RoundedCornerShape(8.dp)
-        Box(Modifier.padding(top = 3.dp).size(24.dp).clip(shape).then(if (done) Modifier.background(scheme.primary) else Modifier.border(2.dp, scheme.outline, shape)),
+        // Centered on the first line, also with large text.
+        val line = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
+        Box(Modifier.padding(top = ((line - 24.dp) / 2).coerceAtLeast(0.dp)).size(24.dp).clip(shape).then(if (done) Modifier.background(scheme.primary) else Modifier.border(2.dp, scheme.outline, shape)),
             Alignment.Center) {
             if (done) Icon(Icons.tick, null, Modifier.size(18.dp), tint = scheme.onPrimary)
         }
