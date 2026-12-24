@@ -101,13 +101,14 @@ internal fun PdfPageView(image: Bitmap, description: String, view: PageZoom, mod
     }) {
         // The page can pass under the floating bar, and its end can be scrolled clear of it.
         val density = LocalDensity.current
+        val wide = maxWidth
         val free = (maxHeight - reserve).coerceAtLeast(1.dp)
         with(density) { view.measured(constraints.maxWidth, free.roundToPx(), image, margin.toPx()) }
         val size = view.size()
         val (w, h) = with(density) { size.width.toDp() to size.height.toDp() }
         Box(Modifier.fillMaxSize().horizontalScroll(view.across.scroll).verticalScroll(view.down.scroll)) {
             Column {
-                Box(Modifier.size(maxOf(maxWidth, w), maxOf(free, h)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(maxOf(wide, w), maxOf(free, h)), contentAlignment = Alignment.Center) {
                     Image(image.asImageBitmap(), contentDescription = description, contentScale = ContentScale.Fit, modifier = Modifier.size(w, h)
                         .then(if (onTap == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null,
                             onClickLabel = "Show the controls", onClick = onTap)))
