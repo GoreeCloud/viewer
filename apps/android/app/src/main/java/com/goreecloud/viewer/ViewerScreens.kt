@@ -179,7 +179,7 @@ internal fun TextReader(text: String, modifier: Modifier = Modifier) {
 
 /** A rounded mark behind the found words, on every line they take. */
 private fun DrawScope.pill(layout: TextLayoutResult, from: Int, to: Int, color: Color) {
-    val out = 4.dp.toPx(); val inset = 1.dp.toPx()
+    val out = 3.dp.toPx(); val inset = 1.dp.toPx()
     for (line in layout.getLineForOffset(from)..layout.getLineForOffset(to - 1)) {
         val start = maxOf(from, layout.getLineStart(line))
         val end = minOf(to, layout.getLineEnd(line, visibleEnd = true))

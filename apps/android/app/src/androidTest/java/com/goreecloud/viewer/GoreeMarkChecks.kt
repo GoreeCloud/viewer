@@ -151,11 +151,11 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
         error("$label did not turn " + if (on) "on." else "off.")
     }
     private fun lightBar(activity: MainActivity): Boolean {
-        var light = false
-        host.runOnMainSync {
-            light = checkNotNull(activity.window.insetsController).systemBarsAppearance and WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS != 0
-        }
-        return light
+        var look = 0
+        host.runOnMainSync { look = checkNotNull(activity.window.insetsController).systemBarsAppearance }
+        val clock = look and WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS != 0
+        check(clock == (look and WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS != 0)) { "The clock and the navigation buttons differ." }
+        return clock
     }
     private val stored = mutableListOf<Uri>()
     private fun store(name: String, bytes: ByteArray): Uri {
@@ -266,6 +266,7 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             await("Garden notes"); settled(); capture("text-wide.png")
             press("Close the document"); await(HOME); settled(); capture("home-wide.png")
             uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_0); await(HOME); settled()
+            check(!lightBar(activity) && !activity.window.isNavigationBarContrastEnforced) { "Turning the device changed the system bars." }
             step = "PDF document"
             next = store("viewer-pages.pdf", host.context.assets.open("synthetic.pdf").use { it.readBytes() })
             press("Files you trust"); await("Only open PDFs you trust"); settled(); capture("trust.png"); press("Choose a PDF")
@@ -293,10 +294,10 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             capture("pdf-zoomed.png")
             val level = zoomLevel()
             check(level in 155..165) { "Zoom is $level% instead of about 160%." }
-            // One finger still scrolls, here back to the left edge of the page.
-            touch { t -> listOf(targetContext.resources.displayMetrics.widthPixels / 2f + 300f * t to row.toFloat()) }
+            // One finger still scrolls, here toward the right edge of the page.
+            touch { t -> listOf(targetContext.resources.displayMetrics.widthPixels / 2f - 150f * t to row.toFloat()) }
             val scrolled = coloredFrom(row)
-            check(scrolled > zoomed + 40) { "One finger does not scroll: $zoomed to $scrolled." }
+            check(scrolled < zoomed - 40) { "One finger does not scroll: $zoomed to $scrolled." }
             pinch(480f, 200f)
             check(zoomLevel() == 100) { "Pinching in does not return to the whole page." }
             check(kotlin.math.abs(coloredFrom(row) - edge) <= 2) { "The whole page is not back in place." }
