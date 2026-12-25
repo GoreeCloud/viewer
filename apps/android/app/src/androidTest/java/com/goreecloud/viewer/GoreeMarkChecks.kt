@@ -140,12 +140,13 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
         await("viewer-pages"); settled()
         return level
     }
-    /** Waits until the switch named [label] is on or off. */
+    /** Waits until the switch named [label] is on or off. The label can be a part of the switch. */
+    @Suppress("DEPRECATION") // The replacement needs a newer Android than the hosted one.
     private fun awaitSwitch(label: String, on: Boolean) {
         val end = SystemClock.elapsedRealtime() + 15000
         while (SystemClock.elapsedRealtime() < end) {
             uiAutomation.clearCache()
-            find(label)?.let { if (it.isCheckable && it.isEnabled && it.isChecked == on) return }
+            generateSequence(find(label)) { it.parent }.firstOrNull { it.isCheckable }?.let { if (it.isEnabled && it.isChecked == on) return }
             SystemClock.sleep(200)
         }
         error("$label did not turn " + if (on) "on." else "off.")
