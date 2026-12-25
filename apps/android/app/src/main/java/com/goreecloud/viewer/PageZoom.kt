@@ -3,6 +3,8 @@ package com.goreecloud.viewer
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -20,6 +22,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /** Zoom level and position of one PDF page. A zoom change keeps the chosen point of the page in place. */
@@ -31,6 +35,7 @@ internal class PageZoom {
     var down by mutableStateOf(Position()); private set
     private var viewWidth = 0f; private var viewHeight = 0f
     private var imageWidth = 0; private var imageHeight = 0
+    private var margin = 0f; private var held = Offset.Zero
 
     /** A new scroll state starts at its place in the same frame as the new size, so the page does not jump. */
     class Position(private val exact: Float = 0f) {
@@ -38,17 +43,30 @@ internal class PageZoom {
         // Slow pinches move less than a pixel at a time. Keep the fraction until the page is scrolled.
         val value get() = if (scroll.value == exact.roundToInt()) exact else scroll.value.toFloat()
     }
-    fun measured(viewWidth: Int, viewHeight: Int, image: Bitmap) {
+    /** [margin] is the space around a whole page. A page fitted to the width uses all of it. */
+    fun measured(viewWidth: Int, viewHeight: Int, image: Bitmap, margin: Float = 0f) {
+        this.margin = margin
         this.viewWidth = viewWidth.coerceAtLeast(1).toFloat(); this.viewHeight = viewHeight.coerceAtLeast(1).toFloat()
         imageWidth = image.width; imageHeight = image.height
     }
-    fun size(at: Float = zoom) = ReadingLayout.page(viewWidth, viewHeight, imageWidth, imageHeight, fitWidth, at)
-    /** Moves the page point under [from] to [to] while the zoom changes by [factor]. */
-    fun pinch(factor: Float, from: Offset, to: Offset) {
-        if (!factor.isFinite() || factor <= 0f) return
-        change((zoom * factor).coerceIn(1f, 2f), from, to)
+    fun size(at: Float = zoom): ReadingLayout.Size {
+        val around = if (fitWidth) 0f else margin * 2
+        return ReadingLayout.page((viewWidth - around).coerceAtLeast(1f), (viewHeight - around).coerceAtLeast(1f), imageWidth, imageHeight, fitWidth, at)
     }
-    /** The menu zooms around the middle of the visible part. */
+    /** Two fingers touch the page at [at]. That place of the page stays under them until they lift. */
+    fun hold(at: Offset) {
+        val now = size()
+        held = Offset(ReadingLayout.pointAt(across.value, viewWidth, now.width, at.x), ReadingLayout.pointAt(down.value, viewHeight, now.height, at.y))
+    }
+    /** Brings the held place under [to] while the zoom changes by [factor]. */
+    fun pinch(factor: Float, to: Offset) {
+        if (!factor.isFinite() || factor <= 0f) return
+        val next = (zoom * factor).coerceIn(1f, 2f); val new = size(next)
+        zoom = next
+        across = Position(ReadingLayout.scrollTo(held.x, viewWidth, new.width, to.x))
+        down = Position(ReadingLayout.scrollTo(held.y, viewHeight, new.height, to.y))
+    }
+    /** The buttons zoom around the middle of the visible part. */
     fun change(next: Float, from: Offset = Offset(viewWidth / 2, viewHeight / 2), to: Offset = from) {
         if (imageWidth == 0) { zoom = next; return }
         val old = size(); val new = size(next)
@@ -62,27 +80,40 @@ internal class PageZoom {
 }
 
 @Composable
-internal fun PdfPageView(image: Bitmap, description: String, view: PageZoom, modifier: Modifier = Modifier) {
+internal fun PdfPageView(image: Bitmap, description: String, view: PageZoom, modifier: Modifier = Modifier,
+                         margin: Dp = 0.dp, reserve: Dp = 0.dp, onTap: (() -> Unit)? = null) {
     BoxWithConstraints(modifier.pointerInput(view) {
         awaitEachGesture {
+            var holding = false
             do {
                 // Two fingers are read before the scrolling below sees them. One finger is left alone.
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 if (event.changes.count { it.pressed } >= 2) {
                     val from = event.calculateCentroid(useCurrent = false); val to = event.calculateCentroid()
-                    if (from.isSpecified && to.isSpecified) view.pinch(event.calculateZoom(), from, to)
+                    if (from.isSpecified && to.isSpecified) {
+                        if (!holding) { view.hold(from); holding = true }
+                        view.pinch(event.calculateZoom(), to)
+                    }
                     event.changes.forEach { it.consume() }
-                }
+                } else holding = false
             } while (event.changes.any { it.pressed })
         }
     }) {
-        view.measured(constraints.maxWidth, constraints.maxHeight, image)
+        // The page can pass under the floating bar, and its end can be scrolled clear of it.
+        val density = LocalDensity.current
+        val wide = maxWidth
+        val free = (maxHeight - reserve).coerceAtLeast(1.dp)
+        with(density) { view.measured(constraints.maxWidth, free.roundToPx(), image, margin.toPx()) }
         val size = view.size()
-        val area = maxWidth to maxHeight
-        val (w, h) = with(LocalDensity.current) { size.width.toDp() to size.height.toDp() }
+        val (w, h) = with(density) { size.width.toDp() to size.height.toDp() }
         Box(Modifier.fillMaxSize().horizontalScroll(view.across.scroll).verticalScroll(view.down.scroll)) {
-            Box(Modifier.size(maxOf(area.first, w), maxOf(area.second, h)), contentAlignment = Alignment.Center) {
-                Image(image.asImageBitmap(), contentDescription = description, modifier = Modifier.size(w, h), contentScale = ContentScale.Fit)
+            Column {
+                Box(Modifier.size(maxOf(wide, w), maxOf(free, h)), contentAlignment = Alignment.Center) {
+                    Image(image.asImageBitmap(), contentDescription = description, contentScale = ContentScale.Fit, modifier = Modifier.size(w, h)
+                        .then(if (onTap == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null,
+                            onClickLabel = "Show the controls", onClick = onTap)))
+                }
+                Spacer(Modifier.height(reserve))
             }
         }
     }

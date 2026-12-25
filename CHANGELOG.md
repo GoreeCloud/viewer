@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.3 |
+| Internal document revision | rev.4 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T09:30:34+00:00 |
+| Last edited | 2026-12-24T20:10:00+00:00 |
 
 ## 0.1.0-alpha.1 — development candidate (2026-12-06)
 
@@ -137,3 +137,15 @@
 - A refused GoreeMark file returns to the start screen with a plain reason.
 - Two new tests walk through every Linux screen, in light colors and in dark colors with 150% text. They fail if a button does not fit, also in a narrow window.
 - Android uses the same GoreeMark version. Nothing changes on its screens.
+
+## 0.1.0-alpha.18 — development candidate (2026-12-24)
+
+- Viewer for Android has the new look the founder approved on December 24. The page of the app icon becomes the screen: indigo, with a turned corner, and the line you press is lit.
+- Opening, problems and the notice before a PDF are full pages now, not dialogs. Every file type can be cancelled while it opens.
+- Documents get larger text. Checklists show real check boxes, and notes, tips and warnings have their own soft color and still say what they are.
+- PDF controls are one floating bar. The options rise from the bottom while the page stays visible, and all pages have their own screen with small pictures.
+- "Hide everything but the page" now hides the controls too. Tap the page or go back to return.
+- Search brings the first match into view. Before, a match further down was marked but not shown.
+- Turning the phone keeps the open document. Before, it was closed.
+- Two fingers keep hold of the same spot on a page that is smaller than the screen.
+- Problems are explained in plain words.

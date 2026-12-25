@@ -98,13 +98,17 @@ jobs:
             # RESULT_OK is -1. The instrument command itself exits 0 even when a check fails.
             grep -q 'stream=PASS' "$RUNNER_TEMP/$name" && grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/$name" || failed=1
           done
-          for shot in {,dark-}{home,document-1,table,document-2,document-3,refused,text,pdf,pdf-options,pdf-zoomed,pdf-scroll,pdf-pages,failure}; do
+          for shot in {,dark-}{home,home-wide,trust,document-1,table,document-2,document-3,refused,text,text-found,text-found-far,text-wide,pdf,pdf-page,pdf-options,pdf-zoomed,pdf-focus,pdf-scroll,pdf-pages,failure}; do
             if "$adb" shell run-as com.goreecloud.viewer test -f "files/$shot.png"; then
               "$adb" exec-out run-as com.goreecloud.viewer cat "files/$shot.png" > "$RUNNER_TEMP/screens/$shot.png"
             fi
           done
-          # The icon as the phone draws it: app details and the launcher's app list.
           "$adb" shell cmd uimode night no; "$adb" shell settings put system font_scale 1.0
+          # The app as a person opens it, with the colors Android chose for its own buttons.
+          "$adb" shell am start -W -n com.goreecloud.viewer/.MainActivity > /dev/null; sleep 6
+          "$adb" exec-out screencap -p > "$RUNNER_TEMP/screens/icon-started.png"
+          "$adb" shell dumpsys window displays | grep -iE 'appearance|NavBarColorWindow' | head -8 || true
+          # The icon as the phone draws it: app details and the launcher's app list.
           "$adb" shell am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:com.goreecloud.viewer > /dev/null; sleep 6
           "$adb" exec-out screencap -p > "$RUNNER_TEMP/screens/icon-app-details.png"
           "$adb" shell input keyevent KEYCODE_HOME; sleep 4

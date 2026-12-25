@@ -42,9 +42,9 @@ internal data class GoreeMarkDocument(val trust: String, val blocks: List<Block>
                 if (n == -1) break
                 require(n > 0) { "Could not read document." }
                 output.write(buffer, 0, n)
-                require(output.size() <= GoreeMarkProtocol.MAX_SOURCE) { "GoreeMark documents can be up to 256 KiB." }
+                require(output.size() <= GoreeMarkProtocol.MAX_SOURCE) { "It’s larger than 256 KB." }
             }
-            require(output.size() > 0) { "The document is empty." }
+            require(output.size() > 0) { "It’s empty." }
             return output.toByteArray()
         }
 

@@ -24,7 +24,7 @@ import java.io.File
 import java.nio.ByteBuffer
 
 /** Synthetic isolation, model parity, refusal and on-screen checks. No personal documents. */
-private const val HOME = ".gmd files"
+private const val HOME = "Files up to 256 KB"
 
 internal class GoreeMarkChecks(private val host: Instrumentation) {
     private var step = "start"
@@ -134,11 +134,29 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
         return x + 1
     }
     private fun zoomLevel(): Int {
-        press("Options")
-        val level = checkNotNull(Regex("Zoom (\\d+)%").find(await("Zoom 1").text)).groupValues[1].toInt()
+        press("Reading options")
+        val level = checkNotNull(Regex("Zoom (\\d+)%").find(await("Zoom 1").contentDescription)).groupValues[1].toInt()
         uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         await("viewer-pages"); settled()
         return level
+    }
+    /** Waits until the switch named [label] is on or off. The label can be a part of the switch. */
+    @Suppress("DEPRECATION") // The replacement needs a newer Android than the hosted one.
+    private fun awaitSwitch(label: String, on: Boolean) {
+        val end = SystemClock.elapsedRealtime() + 15000
+        while (SystemClock.elapsedRealtime() < end) {
+            uiAutomation.clearCache()
+            generateSequence(find(label)) { it.parent }.firstOrNull { it.isCheckable }?.let { if (it.isEnabled && it.isChecked == on) return }
+            SystemClock.sleep(200)
+        }
+        error("$label did not turn " + if (on) "on." else "off.")
+    }
+    private fun lightBar(activity: MainActivity): Boolean {
+        var look = 0
+        host.runOnMainSync { look = checkNotNull(activity.window.insetsController).systemBarsAppearance }
+        val clock = look and WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS != 0
+        check(clock == (look and WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS != 0)) { "The clock and the navigation buttons differ." }
+        return clock
     }
     private val stored = mutableListOf<Uri>()
     private fun store(name: String, bytes: ByteArray): Uri {
@@ -189,11 +207,7 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             step = "home screen"
             val activity = host.startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
             await(HOME); await("Plain text up to"); await("Files you trust"); capture("home.png")
-            var lightBar = false
-            host.runOnMainSync {
-                lightBar = checkNotNull(activity.window.insetsController).systemBarsAppearance and WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS != 0
-            }
-            check(lightBar == !night) { "Status bar icons are not readable on this theme." }
+            check(!lightBar(activity)) { "Status bar icons are not readable on the indigo page." }
             step = "opening through the button"
             // Real stored files behind content URIs. Only the system picker screen is answered for the user.
             var next = store("viewer-synthetic.gmd", source)
@@ -206,7 +220,10 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             await("not authenticated"); await("Read only"); await("viewer-synthetic")
             val heading = await("Family learning")
             check(heading.isHeading) { "Heading is not announced as a heading." }
+            check(lightBar(activity) == !night) { "Status bar icons are not readable on this theme." }
             capture("document-1.png")
+            step = "checklist"
+            check(scrollTo("Read the introduction").text?.contains("[x]") != true) { "The checklist shows its source marks." }
             step = "tables"
             scrollTo("Column Later")
             fun bounds(text: String) = Rect().also(scrollTo(text)::getBoundsInScreen)
@@ -229,30 +246,41 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             scrollTo("Not available in this Android preview"); scrollTo("The end."); capture("document-3.png")
             step = "refused file clears the screen"
             next = store("viewer-synthetic.txt", "# Not GoreeMark".toByteArray())
-            press("Close"); await(HOME)
+            press("Close the document"); await(HOME)
             check(find("The end.") == null) { "Closed document is still shown." }
             press(HOME)
-            await("This is not a valid GoreeMark document.")
+            await("That GoreeMark file won’t open"); await("It isn’t a valid GoreeMark document.")
             check(find("The end.") == null) { "Previous document is still shown." }
             capture("refused.png")
             step = "text document"
-            next = store("viewer-notes.txt", ("Garden notes\n\n" + "Water the herbs each morning. ".repeat(12)).toByteArray())
-            press("Plain text up to")
+            next = store("viewer-notes.txt", ("Garden notes\n\n" + "Water the herbs each morning. ".repeat(60) + "\n\nThe pear tree is next door.\n").toByteArray())
+            press("Text")
             await("Garden notes"); await("Find exact text"); await("viewer-notes"); capture("text.png")
-            check(find("not a valid GoreeMark") == null) { "Old message is still shown." }
-            press("Close")
+            check(find("won’t open") == null) { "Old message is still shown." }
+            fun search(words: String) = check(checkNotNull(first(uiAutomation.rootInActiveWindow) { it.isEditable }).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,
+                Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, words) })) { "Could not type." }
+            search("herbs each"); await("First match"); settled(); capture("text-found.png")
+            search("pear tree"); await("First match"); settled(); capture("text-found-far.png")
+            search("Pear tree"); await("No match"); press("Clear the search")
+            step = "turning the device keeps the document"
+            uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
+            await("Garden notes"); settled(); capture("text-wide.png")
+            press("Close the document"); await(HOME); settled(); capture("home-wide.png")
+            uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_0); await(HOME); settled()
+            check(!lightBar(activity) && !activity.window.isNavigationBarContrastEnforced) { "Turning the device changed the system bars." }
             step = "PDF document"
             next = store("viewer-pages.pdf", host.context.assets.open("synthetic.pdf").use { it.readBytes() })
-            press("Files you trust"); press("Continue")
+            press("Files you trust"); await("Only open PDFs you trust"); settled(); capture("trust.png"); press("Choose a PDF")
             await("Page 1 of 2"); await("viewer-pages"); capture("pdf.png")
-            press("Next"); await("Page 2 of 2")
+            press("Next page"); await("Page 2 of 2")
             step = "PDF controls"
-            fun bar(word: String) = Rect().also(checkNotNull(first(uiAutomation.rootInActiveWindow) { it.text?.toString() == word }) { "Missing control: $word" }::getBoundsInScreen)
+            fun bar(word: String) = Rect().also(checkNotNull(first(uiAutomation.rootInActiveWindow) { it.contentDescription?.toString() == word }) { "Missing control: $word" }::getBoundsInScreen)
             settled()
-            val bars = listOf("Previous", "Next", "Options").map(::bar)
-            check(bars.all { it.height() == bars[0].height() }) { "A control breaks its word." }
-            if (!large) check(bars.all { it.top == bars[0].top }) { "The page controls take more than one row." }
-            press("Options"); await("Zoom 100%"); await("Fit width"); await("Scroll pages"); await("Focus"); await("Sharper page")
+            val bars = listOf("Previous page", "Next page", "Reading options").map(::bar)
+            val least = 48 * targetContext.resources.displayMetrics.density - 1
+            check(bars.all { it.top == bars[0].top && it.width() >= least && it.height() >= least }) { "The page controls are not one row of full-size buttons." }
+            press("Go to page"); await("Page 1 to 2"); settled(); capture("pdf-page.png"); press("Cancel"); await("Reading options"); settled()
+            press("Reading options"); await("Zoom 100%"); await("Fit to width"); await("Sharper page")
             settled(); capture("pdf-options.png")
             press("Zoom in"); await("Zoom 125%"); press("Zoom in"); await("Zoom 150%")
             press("Reset zoom"); await("Zoom 100%")
@@ -267,28 +295,25 @@ internal class GoreeMarkChecks(private val host: Instrumentation) {
             capture("pdf-zoomed.png")
             val level = zoomLevel()
             check(level in 155..165) { "Zoom is $level% instead of about 160%." }
-            // One finger still scrolls, here back to the left edge of the page.
-            touch { t -> listOf(targetContext.resources.displayMetrics.widthPixels / 2f + 300f * t to row.toFloat()) }
+            // One finger still scrolls, here toward the right edge of the page.
+            touch { t -> listOf(targetContext.resources.displayMetrics.widthPixels / 2f - 150f * t to row.toFloat()) }
             val scrolled = coloredFrom(row)
-            check(scrolled > zoomed + 40) { "One finger does not scroll: $zoomed to $scrolled." }
+            check(scrolled < zoomed - 40) { "One finger does not scroll: $zoomed to $scrolled." }
             pinch(480f, 200f)
             check(zoomLevel() == 100) { "Pinching in does not return to the whole page." }
             check(kotlin.math.abs(coloredFrom(row) - edge) <= 2) { "The whole page is not back in place." }
             step = "PDF controls"
-            press("Options"); press("Focus"); await("Options"); settled()
-            check(find("viewer-pages") == null) { "Focus still shows the document bar." }
-            press("Options"); press("Exit focus"); await("viewer-pages")
-            press("Options"); press("Sharper page"); await("Options"); settled()
-            press("Options"); await("On"); press("Sharper page"); await("Options"); settled()
-            press("Options"); await("Off"); press("Scroll pages"); await("Open single"); settled(); capture("pdf-scroll.png")
-            press("Options"); press("Single page"); await("Go to page"); await("Page 2 of 2")
-            press("Options")
-            press("Pages"); await("Current page"); settled(); capture("pdf-pages.png")
-            val words = listOf("Previous", "Next").map { word ->
-                Rect().also(checkNotNull(first(uiAutomation.rootInActiveWindow) { it.text?.toString() == word })::getBoundsInScreen).height()
-            }
-            check(words[0] == words[1]) { "A page button breaks its word." }
-            press("Done")
+            press("Reading options"); press("Hide everything but the page"); settled(); capture("pdf-focus.png")
+            check(find("viewer-pages") == null && find("Next page") == null) { "Something is left beside the page." }
+            press("PDF page 2 of 2"); await("viewer-pages")
+            press("Reading options"); press("Sharper page"); awaitSwitch("Sharper page", true)
+            press("Sharper page"); awaitSwitch("Sharper page", false)
+            scrollTo("Scroll through pages"); press("Scroll through pages"); await("Reading options"); settled(); capture("pdf-scroll.png")
+            check(find("Go to page") == null) { "The scrolling view did not open." }
+            press("Reading options"); press("on its own"); await("Go to page"); await("Page 2 of 2")
+            press("Reading options"); scrollTo("All pages")
+            press("All pages"); await("current page"); await("1 to 2 of 2"); settled(); capture("pdf-pages.png")
+            press("Close all pages"); await("Reading options")
             step = "back returns home"
             settled()
             host.runOnMainSync { activity.onBackPressedDispatcher.onBackPressed() }

@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** Caller is an IO thread. No in-process parsing fallback. */
 internal object IsolatedGoreeMarkClient {
-    class Refused : IllegalArgumentException("This is not a valid GoreeMark document.")
+    class Refused : IllegalArgumentException("It isn’t a valid GoreeMark document.")
     class Model(val bytes: ByteArray, val workerUid: Int, val workerPid: Int)
     private val active = AtomicBoolean()
     private const val BIND_MS = 5000L

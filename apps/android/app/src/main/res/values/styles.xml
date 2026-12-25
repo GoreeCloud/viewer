@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The moment before the first screen is drawn. -->
+<resources>
+    <style name="ViewerWindow" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/viewer_home</item>
+    </style>
+</resources>

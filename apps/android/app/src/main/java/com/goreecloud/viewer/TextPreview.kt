@@ -17,18 +17,18 @@ internal object TextPreview {
             if (n == -1) break
             require(n > 0) { "Could not read document." }
             output.write(buffer, 0, n)
-            require(output.size() <= MAX_BYTES) { "This preview supports files up to 2 MiB." }
+            require(output.size() <= MAX_BYTES) { "It’s larger than 2 MB." }
         }
         val bytes = output.toByteArray()
         require(!bytes.take(5).toByteArray().contentEquals("%PDF-".toByteArray()) &&
             bytes.none { val b = it.toInt() and 255; b < 32 && b != 9 && b != 10 && b != 13 }) {
-            "This format is not supported yet. Open plain UTF-8 text."
+            "It isn’t plain text, and that is all Viewer opens here."
         }
         return try {
             Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
         } catch (_: java.nio.charset.CharacterCodingException) {
-            throw IllegalArgumentException("The document is not valid UTF-8 text.")
+            throw IllegalArgumentException("It isn’t saved as UTF-8 text.")
         }
     }
 }
