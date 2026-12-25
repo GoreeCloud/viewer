@@ -160,7 +160,7 @@ internal fun PagesScreen(
 @Composable
 private fun Thumbnail(index: Int, here: Boolean, page: PdfPreview.Page?, failed: Boolean, modifier: Modifier, onOpen: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Column(modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onOpen)
+    Column(modifier.clip(RoundedCornerShape(2.dp)).clickable(role = Role.Button, onClick = onOpen)
         .semantics(mergeDescendants = true) { selected = here; contentDescription = "Page ${index + 1}" + if (here) ", current page" else "" }
         .padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 7.dp).aspectRatio(102f / 132f), Alignment.Center) {
