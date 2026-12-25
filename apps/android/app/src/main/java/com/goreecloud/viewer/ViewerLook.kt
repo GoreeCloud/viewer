@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.goreecloud.viewer
 
-import android.graphics.Color.TRANSPARENT
-import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
-import androidx.activity.enableEdgeToEdge
+import android.app.Activity
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -45,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import com.goreecloud.ui.material3.GoreeAccent
 import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
 
@@ -141,10 +139,12 @@ internal val sides: WindowInsets @Composable get() = WindowInsets.safeDrawing.on
 internal fun SystemIcons(over: Color) {
     val view = LocalView.current
     val darkIcons = over.luminance() > 0.3f
-    // Android repeats this choice when the device turns or its theme changes, so it has to be made here and not on the window.
-    LaunchedEffect(view, darkIcons) {
-        val style = if (darkIcons) SystemBarStyle.light(TRANSPARENT, TRANSPARENT) else SystemBarStyle.dark(TRANSPARENT)
-        (view.context as? ComponentActivity)?.enableEdgeToEdge(style, style)
+    SideEffect {
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).run {
+            isAppearanceLightStatusBars = darkIcons
+            isAppearanceLightNavigationBars = darkIcons
+        }
     }
 }
 
