@@ -78,7 +78,8 @@ static bool awaitPdf(PdfPreview &pdf) {
 }
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
-    app.setApplicationName("GoreeCloud Viewer");
+    app.setApplicationName("GoreeCloud Viewer"); // Names the data folders. People see the display name.
+    app.setApplicationDisplayName("Viewer");
     // Wayland takes the icon from the desktop entry with this name, X11 from the window.
     app.setDesktopFileName("com.goreecloud.viewer");
     app.setWindowIcon(QIcon(":/viewer/com.goreecloud.viewer.svg"));
